@@ -9,6 +9,7 @@ defmodule Becerra.Accounts.TelegramOidc do
 
   alias Ueberauth.Auth
   alias Ueberauth.Auth.Info
+  alias UeberauthOidcc.RawInfo
 
   @doc "Claims map with a numeric Telegram id, name, and username when available."
   def claims(%Auth{} = auth) do
@@ -23,7 +24,11 @@ defmodule Becerra.Accounts.TelegramOidc do
     }
   end
 
-  defp raw_info(%Auth{extra: %{raw_info: raw}}) when is_map(raw), do: raw
+  # UeberauthOidcc hands over a RawInfo struct, not a plain map: read its claims.
+  defp raw_info(%Auth{extra: %{raw_info: %RawInfo{claims: claims}}}) when is_map(claims),
+    do: claims
+
+  defp raw_info(%Auth{extra: %{raw_info: raw}}) when is_map(raw) and not is_struct(raw), do: raw
   defp raw_info(_auth), do: %{}
 
   defp info_map(%Auth{info: %Info{} = info}), do: info

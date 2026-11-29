@@ -34,6 +34,13 @@ RUN mix release
 
 FROM ${ELIXIR_IMAGE} AS app
 
+# The slim image has no CA bundle: OTP's :public_key.cacerts_get() fails with
+# {:failed_load_cacerts, :no_cacerts_found}, which takes the OIDC issuer worker
+# (and the whole release) down, and breaks every HTTPS call.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates openssl tzdata \
+ && rm -rf /var/lib/apt/lists/*
+
 ENV LANG=C.UTF-8 \
     MIX_ENV=prod \
     PHX_SERVER=true \

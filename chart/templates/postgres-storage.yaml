@@ -1,0 +1,54 @@
+{{- if and .Values.postgres.enabled .Values.postgres.persistence.enabled }}
+{{- $name := include "becerra.postgresName" . }}
+{{- $className := .Values.postgres.persistence.storageClassName }}
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: {{ $className }}
+  labels:
+    {{- include "becerra.labels" . | nindent 4 }}
+provisioner: kubernetes.io/no-provisioner
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: {{ $name }}-data
+  labels:
+    {{- include "becerra.labels" . | nindent 4 }}
+spec:
+  capacity:
+    storage: {{ .Values.postgres.persistence.size }}
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: {{ $className }}
+  hostPath:
+    path: {{ .Values.postgres.persistence.path }}
+    type: DirectoryOrCreate
+  {{- with .Values.postgres.persistence.nodeName }}
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - {{ . | quote }}
+  {{- end }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}-data
+  labels:
+    {{- include "becerra.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: {{ $className }}
+  resources:
+    requests:
+      storage: {{ .Values.postgres.persistence.size }}
+{{- end }}

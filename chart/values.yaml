@@ -67,6 +67,32 @@ secretEnv: {}
 # Name of an existing Secret with the keys above. Takes precedence over secretEnv.
 existingSecret: ""
 
+# Bundled PostgreSQL. Set enabled: false to use an external database, providing
+# DATABASE_URL through the app secret instead.
+postgres:
+  enabled: true
+  image:
+    repository: postgres
+    tag: "18.7"
+    pullPolicy: IfNotPresent
+  auth:
+    username: becerra
+    database: becerra
+  persistence:
+    enabled: true
+    size: 8Gi
+    # Node-local storage, matching the homelab's per-service PVs. Leave nodeName
+    # empty to let any node host the volume.
+    storageClassName: becerra-local
+    nodeName: ""
+    path: /var/lib/becerra/postgres
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+
 probes:
   liveness:
     path: /livez
@@ -86,12 +112,10 @@ resources:
   limits:
     memory: 1Gi
 
-# Runs bin/becerra eval "Becerra.Release.migrate()" before install/upgrade.
+# Runs bin/becerra eval "Becerra.Release.migrate()" as an init container, so it
+# always completes before the app starts (and after the bundled Postgres).
 migrations:
   enabled: true
-  backoffLimit: 3
-  annotations: {}
-  resources: {}
 
 nodeSelector: {}
 tolerations: []

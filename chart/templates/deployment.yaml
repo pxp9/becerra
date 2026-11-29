@@ -35,6 +35,25 @@ spec:
       {{- end }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if .Values.migrations.enabled }}
+      initContainers:
+        - name: migrate
+          image: {{ include "becerra.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          command:
+            - /app/bin/becerra
+            - eval
+            - "Becerra.Release.migrate()"
+          envFrom:
+            - configMapRef:
+                name: {{ include "becerra.fullname" . }}-env
+            - secretRef:
+                name: {{ include "becerra.secretName" . }}
+          env:
+            {{- include "becerra.appEnv" . | nindent 12 }}
+      {{- end }}
       containers:
         - name: app
           image: {{ include "becerra.image" . }}
@@ -53,6 +72,8 @@ spec:
             {{- with .Values.extraEnvFrom }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
+          env:
+            {{- include "becerra.appEnv" . | nindent 12 }}
           livenessProbe:
             httpGet:
               path: {{ .Values.probes.liveness.path }}

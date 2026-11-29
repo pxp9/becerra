@@ -34,15 +34,34 @@ false`; turn it on only where no shared ingress exists.
 
 ## Requirements
 
-- PostgreSQL: set `DATABASE_URL` in the referenced Secret.
-- Secrets: `SECRET_KEY_BASE`, `DATABASE_URL`, `BOT_OWNER`, `TELEGRAM_BOT_TOKEN`,
-  `TELEGRAM_OIDC_CLIENT_ID`, `TELEGRAM_OIDC_CLIENT_SECRET`. Use
-  `existingSecret`; do not commit them in values.
-- Migrations run as a pre-install/pre-upgrade Job
-  (`Becerra.Release.migrate()`); disable with `migrations.enabled=false` and run
-  them yourself if you prefer.
+- PostgreSQL is bundled by default (see [Database](#database)); with
+  `postgres.enabled: false` provide `DATABASE_URL` in the referenced Secret.
+- Secrets: `SECRET_KEY_BASE`, `BOT_OWNER`, `TELEGRAM_BOT_TOKEN`,
+  `TELEGRAM_OIDC_CLIENT_ID`, `TELEGRAM_OIDC_CLIENT_SECRET` (plus `DATABASE_URL`
+  only for an external database). Use `existingSecret`; do not commit them in
+  values.
+- Migrations run as an init container (`Becerra.Release.migrate()`); disable with
+  `migrations.enabled=false` and run them yourself if you prefer.
 - Probes use `/livez` (no dependencies) and `/readyz` (database `SELECT 1`).
 - Keep `replicaCount: 1`: Oban scheduling and the Telegram long poller assume a
   single leader. Scale out only after adding Oban peer/leader configuration.
 - The Telegram bot uses outbound long polling, so no inbound bot webhook is
   needed; only the dashboard/API/MCP need ingress.
+
+## Database
+
+The chart bundles PostgreSQL by default:
+
+- Deployment + ClusterIP Service named `<release>-postgres`
+- password generated once and preserved across upgrades (`lookup` on the Secret)
+- node-local `PersistentVolume` (`hostPath`, `DirectoryOrCreate`) plus a
+  `no-provisioner` StorageClass, matching the homelab's per-service volumes
+- the app and its migration init container get `DATABASE_URL` built from the
+  Postgres credentials, so it does not need to be in the app secret
+
+Set `postgres.enabled: false` for an external database and provide
+`DATABASE_URL` in the app secret instead.
+
+Migrations run as an **init container** (`Becerra.Release.migrate()`) rather than
+a Helm hook, so they always wait for the bundled Postgres and finish before the
+app container starts.

@@ -1,0 +1,74 @@
+<Layouts.app flash={@flash}>
+  <section class="mx-auto max-w-md space-y-6">
+    <div class="space-y-2 text-center">
+      <h1 class="text-2xl font-semibold">Create account</h1>
+      <p class="text-sm text-base-content/70">
+        Then link your Telegram account to manage your forum groups.
+      </p>
+    </div>
+
+    <form action={~p"/signup"} method="post" class="card space-y-4 border border-base-300 p-6">
+      <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
+
+      <label class="form-control w-full">
+        <span class="label-text mb-1 text-sm font-medium">Name</span>
+        <input
+          type="text"
+          name="user[name]"
+          maxlength="80"
+          value={Ecto.Changeset.get_field(@changeset, :name)}
+          required
+          class="input input-bordered w-full"
+        />
+      </label>
+
+      <label class="form-control w-full">
+        <span class="label-text mb-1 text-sm font-medium">Username</span>
+        <input
+          type="text"
+          name="user[username]"
+          pattern="[a-z0-9_]{3,32}"
+          autocapitalize="none"
+          spellcheck="false"
+          value={Ecto.Changeset.get_field(@changeset, :username)}
+          required
+          class="input input-bordered w-full"
+        />
+        <span class="label-text-alt mt-1 text-base-content/60">
+          3–32 lowercase letters, digits, or underscores
+        </span>
+      </label>
+
+      <label class="form-control w-full">
+        <span class="label-text mb-1 text-sm font-medium">Password</span>
+        <input
+          type="password"
+          name="user[password]"
+          autocomplete="new-password"
+          minlength="12"
+          required
+          class="input input-bordered w-full"
+        />
+        <span class="label-text-alt mt-1 text-base-content/60">At least 12 characters</span>
+      </label>
+
+      <ul :if={@changeset.action} class="list-disc space-y-1 pl-5 text-sm text-error">
+        <li :for={{field, {message, opts}} <- @changeset.errors}>
+          {Phoenix.Naming.humanize(field)} {translate_error({message, opts})}
+        </li>
+      </ul>
+
+      <button type="submit" class="btn btn-primary w-full">Create account</button>
+    </form>
+
+    <div class="divider text-xs text-base-content/60">or</div>
+
+    <a href={~p"/auth/telegram"} class="btn btn-outline w-full gap-2">
+      Continue with Telegram
+    </a>
+
+    <p class="text-center text-sm text-base-content/70">
+      Already registered? <.link navigate={~p"/login"} class="link link-primary">Sign in</.link>
+    </p>
+  </section>
+</Layouts.app>

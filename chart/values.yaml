@@ -1,0 +1,99 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/CHANGE_ME/becerra
+  # Defaults to the chart appVersion when empty.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: false
+  name: ""
+  annotations: {}
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  capabilities:
+    drop: ["ALL"]
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: http
+
+# Off by default: shared clusters (the homelab) own ingress and certificates
+# outside the chart. Enable it for standalone installs.
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: becerra.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+# Non-secret environment variables. Rendered into a ConfigMap.
+env:
+  PHX_HOST: becerra.example.com
+  PORT: "4000"
+  POOL_SIZE: "10"
+
+# Secret environment variables rendered into a Secret (ignored when
+# existingSecret is set). Prefer existingSecret in Git-managed environments.
+secretEnv: {}
+  # SECRET_KEY_BASE: ""
+  # DATABASE_URL: ""
+  # BOT_OWNER: ""
+  # TELEGRAM_BOT_TOKEN: ""
+  # TELEGRAM_OIDC_CLIENT_ID: ""
+  # TELEGRAM_OIDC_CLIENT_SECRET: ""
+
+# Name of an existing Secret with the keys above. Takes precedence over secretEnv.
+existingSecret: ""
+
+probes:
+  liveness:
+    path: /livez
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    failureThreshold: 3
+  readiness:
+    path: /readyz
+    initialDelaySeconds: 5
+    periodSeconds: 5
+    failureThreshold: 2
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 1Gi
+
+# Runs bin/becerra eval "Becerra.Release.migrate()" before install/upgrade.
+migrations:
+  enabled: true
+  backoffLimit: 3
+  annotations: {}
+  resources: {}
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+extraEnvFrom: []

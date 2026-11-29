@@ -1,0 +1,14 @@
+_build
+cover
+deps
+doc
+tmp
+.git
+.env
+.env.*
+test
+chart
+scripts
+*.tar
+README.md
+AGENTS.md

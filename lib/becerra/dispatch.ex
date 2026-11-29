@@ -1,0 +1,234 @@
+defmodule Becerra.Dispatch do
+  @moduledoc "Manages dispatchers, forum topics, and feed-to-topic routing."
+
+  import Ecto.Query
+
+  alias Becerra.Dispatch.{
+    DispatcherFeed,
+    NotificationDispatcher,
+    RoutingRule,
+    Topic,
+    TopicEvent
+  }
+
+  alias Becerra.Feeds.{Feed, PollFeed}
+  alias Becerra.Repo
+  alias Becerra.Telegram.DeliverTopicEvent
+  alias Becerra.Webhooks
+  alias Ecto.Changeset
+
+  @doc "Registers a forum group and its General topic atomically."
+  def register_dispatcher(attrs) do
+    Repo.transact(fn ->
+      with {:ok, dispatcher} <-
+             Repo.insert(NotificationDispatcher.changeset(%NotificationDispatcher{}, attrs)),
+           {:ok, _general} <- Repo.insert(Topic.general_changeset(dispatcher)) do
+        {:ok, dispatcher}
+      end
+    end)
+  end
+
+  def get_dispatcher(chat_id), do: Repo.get_by(NotificationDispatcher, forum_chat_id: chat_id)
+
+  def list_owned_dispatchers(owner_id) do
+    Repo.all(
+      from d in NotificationDispatcher, where: d.owner_telegram_id == ^owner_id, order_by: d.id
+    )
+  end
+
+  @doc "Dispatchers visible to actor: every dispatcher for the instance owner, otherwise their own."
+  def list_managed_dispatchers(actor_id) do
+    query = from d in NotificationDispatcher, order_by: d.id, limit: 100
+
+    if Becerra.Authorization.owner?(actor_id),
+      do: Repo.all(query),
+      else: Repo.all(from d in query, where: d.owner_telegram_id == ^actor_id)
+  end
+
+  def list_topics(%NotificationDispatcher{id: id}) do
+    Repo.all(from topic in Topic, where: topic.dispatcher_id == ^id, order_by: topic.id)
+  end
+
+  def list_sources(%NotificationDispatcher{id: id}, limit) do
+    Repo.all(
+      from source in DispatcherFeed,
+        where: source.dispatcher_id == ^id,
+        order_by: source.feed_id,
+        preload: :feed,
+        limit: ^limit
+    )
+  end
+
+  def get_source(%NotificationDispatcher{id: id}, feed_id) do
+    Repo.get_by(DispatcherFeed, dispatcher_id: id, feed_id: feed_id)
+  end
+
+  def get_topic(%NotificationDispatcher{id: id}, thread_id) when thread_id in [nil, 1] do
+    Repo.one(from t in Topic, where: t.dispatcher_id == ^id and is_nil(t.telegram_thread_id))
+  end
+
+  def get_topic(%NotificationDispatcher{id: id}, thread_id) do
+    Repo.get_by(Topic, dispatcher_id: id, telegram_thread_id: thread_id)
+  end
+
+  def register_topic(%NotificationDispatcher{id: dispatcher_id}, attrs) do
+    %Topic{dispatcher_id: dispatcher_id}
+    |> Topic.changeset(attrs)
+    |> Repo.insert()
+  end
+
+  def enable_feed(%NotificationDispatcher{id: dispatcher_id}, %Feed{id: feed_id}) do
+    Repo.transact(fn ->
+      with {:ok, source} <- insert_enabled_source(dispatcher_id, feed_id),
+           {:ok, _job} <- PollFeed.enqueue_now(feed_id) do
+        {:ok, source}
+      end
+    end)
+  end
+
+  def initial_poll_pending?(feed_id) do
+    Repo.exists?(
+      from source in DispatcherFeed,
+        where: source.feed_id == ^feed_id and not is_nil(source.initial_pending_at)
+    )
+  end
+
+  defp insert_enabled_source(dispatcher_id, feed_id) do
+    %DispatcherFeed{}
+    |> DispatcherFeed.changeset(%{dispatcher_id: dispatcher_id, feed_id: feed_id})
+    |> Changeset.put_change(:initial_pending_at, DateTime.utc_now(:microsecond))
+    |> Repo.insert()
+  end
+
+  @doc "Stops polling a feed for this dispatcher; its routing rules cascade away."
+  def disable_feed(%NotificationDispatcher{id: dispatcher_id}, feed_id) do
+    {count, _} =
+      Repo.delete_all(
+        from source in DispatcherFeed,
+          where: source.dispatcher_id == ^dispatcher_id and source.feed_id == ^feed_id
+      )
+
+    if count > 0, do: {:ok, :removed}, else: {:error, :not_found}
+  end
+
+  def list_rules(%NotificationDispatcher{id: dispatcher_id}) do
+    Repo.all(
+      from rule in RoutingRule,
+        where: rule.dispatcher_id == ^dispatcher_id,
+        order_by: rule.id
+    )
+  end
+
+  def get_rule(%NotificationDispatcher{id: dispatcher_id}, rule_id) do
+    Repo.get_by(RoutingRule, id: rule_id, dispatcher_id: dispatcher_id)
+  end
+
+  def update_rule(%RoutingRule{} = rule, attrs) do
+    rule |> RoutingRule.changeset(attrs) |> Repo.update()
+  end
+
+  def delete_rule(%NotificationDispatcher{id: dispatcher_id}, rule_id) do
+    {count, _} =
+      Repo.delete_all(
+        from rule in RoutingRule,
+          where: rule.id == ^rule_id and rule.dispatcher_id == ^dispatcher_id
+      )
+
+    if count > 0, do: {:ok, :deleted}, else: {:error, :not_found}
+  end
+
+  @doc "Enables an existing feed and starts its first poll."
+  def follow_feed(%NotificationDispatcher{} = dispatcher, feed_id) do
+    case Repo.get(Feed, feed_id) do
+      nil -> {:error, :feed_not_found}
+      feed -> enable_feed(dispatcher, feed)
+    end
+  end
+
+  def create_rule(%DispatcherFeed{id: dispatcher_feed_id, dispatcher_id: dispatcher_id}, attrs) do
+    %RoutingRule{dispatcher_feed_id: dispatcher_feed_id, dispatcher_id: dispatcher_id}
+    |> RoutingRule.changeset(attrs)
+    |> Repo.insert()
+  end
+
+  @doc """
+  Returns distinct topics for an entry from an enabled feed.
+
+  General is the default only when the feed has no rules in this dispatcher.
+  When rules exist but none match, the entry is not routed.
+  """
+  def route_topics(%DispatcherFeed{} = source, title) do
+    source
+    |> Repo.preload(routing_preloads(), force: true)
+    |> matching_topics(title)
+  end
+
+  @doc false
+  def ingestion_sources(feed_id) do
+    DispatcherFeed
+    |> where(feed_id: ^feed_id)
+    |> Repo.all()
+    |> Repo.preload(routing_preloads())
+  end
+
+  @doc false
+  def record_topic_events(sources, new_entries, current_entries, now) do
+    for source <- sources,
+        %{id: entry_id, title: title} <- entries_for(source, new_entries, current_entries),
+        %{id: topic_id} <- matching_topics(source, title) do
+      %{entry_id: entry_id, topic_id: topic_id, inserted_at: now}
+    end
+    |> Enum.chunk_every(1_000)
+    |> Enum.each(&insert_and_enqueue/1)
+
+    pending_ids = for source <- sources, source.initial_pending_at, do: source.id
+
+    Repo.update_all(from(source in DispatcherFeed, where: source.id in ^pending_ids),
+      set: [initial_pending_at: nil]
+    )
+
+    :ok
+  end
+
+  defp entries_for(%DispatcherFeed{initial_pending_at: nil}, new_entries, _current),
+    do: new_entries
+
+  defp entries_for(%DispatcherFeed{}, _new, current_entries), do: current_entries
+
+  defp insert_and_enqueue([]), do: {:ok, []}
+
+  defp insert_and_enqueue(events) do
+    {_count, inserted} =
+      Repo.insert_all(TopicEvent, events,
+        on_conflict: :nothing,
+        conflict_target: [:entry_id, :topic_id],
+        returning: [:id, :topic_id]
+      )
+
+    subscriptions = Webhooks.active_for_topics(Enum.map(inserted, & &1.topic_id))
+    now = DateTime.utc_now(:microsecond)
+
+    jobs =
+      Enum.flat_map(inserted, fn event ->
+        [DeliverTopicEvent.new(%{topic_event_id: event.id})] ++
+          Webhooks.enqueue(event, Map.get(subscriptions, event.topic_id, []), now)
+      end)
+
+    Oban.insert_all(jobs)
+  end
+
+  defp routing_preloads do
+    general_topics = from(topic in Topic, where: is_nil(topic.telegram_thread_id))
+    [routing_rules: :topic, dispatcher: [topics: general_topics]]
+  end
+
+  defp matching_topics(%DispatcherFeed{routing_rules: [], dispatcher: dispatcher}, _title),
+    do: dispatcher.topics
+
+  defp matching_topics(%DispatcherFeed{routing_rules: rules}, title) do
+    rules
+    |> Stream.filter(&RoutingRule.matches?(&1, title))
+    |> Stream.map(& &1.topic)
+    |> Enum.uniq_by(& &1.id)
+  end
+end

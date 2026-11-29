@@ -1,0 +1,101 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      MIX_ENV: test
+      # Keep CI off 5432 so a dev database on the runner can never collide.
+      PGPORT: "55432"
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: becerra
+          POSTGRES_PASSWORD: becerra
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U becerra"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Elixir/Erlang
+        uses: erlef/setup-beam@v1
+        with:
+          version-file: .tool-versions
+
+      - name: Cache dependencies and builds
+        uses: actions/cache@v4
+        with:
+          path: |
+            deps
+            _build
+          key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}
+          restore-keys: ${{ runner.os }}-mix-
+
+      - name: Fetch dependencies
+        run: mix deps.get
+
+      - name: Checks
+        run: mix precommit
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve base image from .tool-versions
+        id: base
+        run: |
+          elixir_version="$(awk '$1 == "elixir" { print $2 }' .tool-versions)"
+          echo "image=elixir:${elixir_version}-slim" >> "$GITHUB_OUTPUT"
+
+      - name: Build (pull requests, no push)
+        if: github.event_name == 'pull_request'
+        run: |
+          docker build \
+            --build-arg ELIXIR_IMAGE=${{ steps.base.outputs.image }} \
+            --tag ghcr.io/pxp9/becerra:pr-${{ github.sha }} \
+            .
+
+      - name: Build and push (main, tags)
+        if: github.event_name != 'pull_request'
+        env:
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          image=ghcr.io/pxp9/becerra
+          version="$(sed -n 's/^appVersion: *"\(.*\)"/\1/p' chart/Chart.yaml)"
+          sha_tag="sha-${GITHUB_SHA:0:7}"
+
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u pxp9 --password-stdin
+
+          docker build \
+            --build-arg ELIXIR_IMAGE=${{ steps.base.outputs.image }} \
+            --tag "$image:$version" \
+            --tag "$image:$sha_tag" \
+            .
+
+          docker push "$image:$version"
+          docker push "$image:$sha_tag"
+
+          if [ "${GITHUB_REF:-}" = "refs/heads/main" ]; then
+            docker tag "$image:$version" "$image:latest"
+            docker push "$image:latest"
+          fi

@@ -1,0 +1,332 @@
+## This file is a PO Template file.
+##
+## "msgid"s here are often extracted from source code.
+## Add new messages manually only if they're dynamic
+## messages that can't be statically extracted.
+##
+## Run "mix gettext.extract" to bring this file up to
+## date. Leave "msgstr"s empty as changing them here has no
+## effect: edit them in PO (.po) files instead.
+#
+msgid ""
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "Actions"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "Attempting to reconnect"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "Something went wrong!"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "Untitled feed entry"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "We can't find the internet"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "all entries"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "close"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "title contains “%{text}”"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "topic"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "unknown topic"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "“%{text}”"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "ℹ️ Telegram user %{id} was already authorized."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "ℹ️ Telegram user %{id} was not authorized."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "ℹ️ The bot owner is always authorized; authorization is not needed."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "⚠️ Feed #%{id}: %{error}"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "⚠️ I couldn't complete that. Please try the command again."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "✅ Authorized Telegram user %{id}. They can now /register and manage their own groups."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "✅ Done! Feed %{id} is enabled. I'll fetch %{feed} now and check it every five minutes.\n\n📬 Without a routing rule, entries go to General."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "✅ Forum registered! Try /subscribe to follow a feed. New feeds without rules go to General."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "✅ Revoked Telegram user %{id}. Their commands are now denied."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "✅ You are authorized."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🆔 User ID: %{id}"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🌐 Language: %{code}"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🏷️ Chat type: %{type}"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "👋 Hi! I'm Becerra. I'll help you follow feeds in your Telegram topics.\n\n📡 /subscribe — Follow a feed\n📌 /attach — Route a feed into this topic\n🧵 /new_topic — Create a topic\n🔗 /bind — Connect an existing topic\n🛠️ /register — Connect this forum group\n👥 /groups — See your groups in DM\n📋 /rules — List routing rules\n🗑️ /unsubscribe — Stop following a feed\n🧹 /detach — Delete a routing rule\n🪪 /whoami — Show your Telegram ID and profile\n❌ /cancel — Exit the current prompt\n"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "👑 Owner commands\n✅ /authorize USER_ID — Let a Telegram user administer their own groups\n🚫 /revoke USER_ID — Remove that permission\n📋 /authorized — List authorized users\n📊 /status — Delivery and feed health\n"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "👑 You are the bot owner."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "👤 Name: %{name}"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "👥 %{n} groups · %{t} topics"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "👥 Authorized Telegram users:"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "👥 Forum group IDs:"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "👥 No groups yet. Run /register in a forum group to get started."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "👥 No other authorized users yet. Only you, the bot owner, can administer this bot."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "👥 That doesn't look like a group ID. Send the negative ID, or /cancel."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "👥 Which forum group should get this feed? Send its group ID. Run /register in the group first if needed."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "💡 Try that in a forum group, or send /help to see what works here."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "💬 Chat ID: %{id}"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "💬 Run that inside the forum group, not in a private chat."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "💬 This chat isn't a forum group. Open a group with topics enabled."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "📊 Becerra status"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "📋 I couldn't find that rule here. Reply with a number from the list."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "📋 No routing rules here. Entries go to General."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "📋 No routing rules yet — every feed posts to General."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "📋 Routing rules:"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "📌 Enable the feed first and run /attach inside a bound topic."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "📌 Routing rule added for %{topic}. New matching entries will land here."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "📌 Which feed should go to %{topic}? Reply with its number:"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "📡 %{n} feeds polled · %{f} failing"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "📬 Telegram — %{p} pending · %{f} failed · %{u} uncertain"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "📭 I couldn't find that feed here. Reply with a number from the list."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "📭 No feeds to attach yet. Send /subscribe to add one first."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "📭 This group follows no feeds yet."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "📰 I couldn't find that feed in this group. Try a number from the list."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🔎 Try a word or phrase up to 255 characters, or send * for every entry."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🔎 What should the entry title contain? Send a word or phrase, or * for every entry."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🔒 Not authorized yet. Send this ID to the bot owner to request access."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🔒 Only Telegram group administrators can do that."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🔒 Only the bot owner can do that."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🔒 You're not authorized to use this bot yet. Send /whoami and share your Telegram user ID with the bot owner."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🔗 Open an existing forum topic other than General, then send /bind there."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🔗 Send me the URL of the feed you want me to follow."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🔗 That doesn't look like a valid feed URL. Try a full HTTP or HTTPS URL."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🔗 That webhook URL must be a full HTTPS URL."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🔗 This topic is ready for routing rules. Try /attach here to add a feed."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🔗 Username: @%{username}"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🔗 Webhooks — %{s} subscriptions · %{p} pending · %{f} failed"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🔗 What should I call this topic?"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🗑️ Stopped following feed #%{id}. Its routing rules are gone."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🗑️ Which feed should I stop following? Reply with its number:"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🛑 Cancelled. Send /help when you'd like to start again."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🛠️ Make me a group administrator and turn on Manage Topics, then try /register again."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🛠️ Run /register in the forum group first, then try again."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🧭 Chat title: %{title}"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🧵 Topic ID: %{id}"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🧵 Topic created: %{name}. Open it and send /attach to route a feed there."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🧵 Try a name between 1 and 128 characters."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🧵 What should I name the new topic?"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🧹 Deleted routing rule #%{id}."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🧹 Which routing rule should I delete? Reply with its number:"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🪪 Your Telegram account"
+msgstr ""

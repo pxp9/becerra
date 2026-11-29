@@ -1,4 +1,8 @@
-# Becerra
+<p align="center">
+  <img src="docs/becerra-logo.svg" alt="" width="240">
+</p>
+
+<h1 align="center">Becerra</h1>
 
 A Phoenix feed reader for Telegram forum groups. It polls feeds, routes entries
 to topics, delivers them to Telegram, and pushes the same events to HTTPS

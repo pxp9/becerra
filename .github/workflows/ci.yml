@@ -6,6 +6,10 @@ on:
     tags: ["v*"]
   pull_request:
 
+permissions:
+  contents: read
+  packages: write
+
 defaults:
   run:
     shell: bash
@@ -15,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       MIX_ENV: test
-      # Keep CI off 5432 so a dev database on the runner can never collide.
+      # Keep CI off 5432 so it can never collide with a local database.
       PGPORT: "55432"
     services:
       postgres:
@@ -70,21 +74,20 @@ jobs:
         run: |
           docker build \
             --build-arg ELIXIR_IMAGE=${{ steps.base.outputs.image }} \
-            --tag ghcr.io/pxp9/becerra:pr-${{ github.sha }} \
+            --tag ghcr.io/${{ github.repository }}:pr-${{ github.sha }} \
             .
 
       - name: Build and push (main, tags)
         if: github.event_name != 'pull_request'
-        env:
-          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
         run: |
           set -euo pipefail
 
-          image=ghcr.io/pxp9/becerra
+          image="ghcr.io/${{ github.repository }}"
           version="$(sed -n 's/^appVersion: *"\(.*\)"/\1/p' chart/Chart.yaml)"
           sha_tag="sha-${GITHUB_SHA:0:7}"
 
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u pxp9 --password-stdin
+          printf '%s' "${{ secrets.GITHUB_TOKEN }}" |
+            docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
           docker build \
             --build-arg ELIXIR_IMAGE=${{ steps.base.outputs.image }} \

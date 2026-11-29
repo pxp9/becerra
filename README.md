@@ -62,35 +62,19 @@ docker push ghcr.io/pxp9/becerra:0.1.0
 
 ### Continuous integration
 
-Pushin runs **GitHub Actions–compatible** workflows, so the pipeline is
-`.github/workflows/ci.yml` (there is no `.pushin/` workflow convention). It uses
-standard Mix and Docker commands only:
+`.github/workflows/ci.yml` runs on GitHub-hosted runners with standard Mix and
+Docker commands only:
 
 - `test` — `erlef/setup-beam` with `version-file: .tool-versions`, Postgres
   service, `mix deps.get`, `mix precommit`. Runs on pushes and pull requests.
 - `image` — resolves `elixir:<version>-slim` from `.tool-versions`, then plain
-  `docker build`/`docker push`. Pull requests build with no login and no push;
-  pushes to `main` and `v*` publish the chart `appVersion`, `sha-<short>`, and
-  `latest` on `main`.
+  `docker build`/`docker push` to `ghcr.io/<owner>/becerra` using the workflow's
+  `GITHUB_TOKEN` (`packages: write`), so no extra registry secret is needed.
+  Pull requests build with no login and no push; pushes to `main` and `v*`
+  publish the chart `appVersion`, `sha-<short>`, and `latest` on `main`.
 
-Runner notes for Pushin: `runs-on` must match a runner label in
-Settings → Runners; append `:host` to that label to run directly on the runner
-host (needed for nix and docker). If the Actions allow-list is enabled, permit
-`actions/checkout@v4`. Create the secret `GHCR_TOKEN` (a GitHub PAT with
-`write:packages`) under Settings → Actions settings → secrets; `GITHUB_TOKEN`
-cannot push to another registry.
-
-The image is a **public** package, so Kubernetes pulls it with no image pull
-secret; set the package visibility to public once, after the first push. On
-GitLab CI, run the same script:
-
-```yaml
-build-image:
-  script:
-    - ELIXIR_IMAGE="elixir:$(awk '$1=="elixir"{print $2}' .tool-versions)-slim"
-    - docker build --build-arg ELIXIR_IMAGE="$ELIXIR_IMAGE" -t ghcr.io/pxp9/becerra:0.1.0 .
-    - docker push ghcr.io/pxp9/becerra:0.1.0
-```
+The package is **public**, so Kubernetes pulls it with no image pull secret; set
+its visibility to public once, after the first push.
 
 The chart lives in `chart/` (release image, ConfigMap/Secret wiring, probes,
 pre-upgrade migration Job, Traefik/cert-manager-friendly Ingress). Per-environment

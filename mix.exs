@@ -127,7 +127,7 @@ defmodule Becerra.MixProject do
         "compile --warnings-as-errors",
         "credo --strict",
         "sobelow --config",
-        ~s(cmd sh -c 'command -v dialyzer-incremental >/dev/null && dialyzer-incremental || echo "dialyzer skipped: run precommit inside nix develop"'),
+        "cmd scripts/dialyzer.sh",
         "test"
       ]
     ]

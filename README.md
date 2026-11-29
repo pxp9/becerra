@@ -44,9 +44,11 @@ Hex lockfile, formatting, migration safety, Gettext catalogs, compiler warnings,
 Credo, Sobelow, incremental Dialyzer, and tests. Sobelow is report-only
 (`exit: false`); the other checks fail the alias on errors.
 
-Dialyzer analyzes the dev build and caches its PLT and metrics under
-`_build/dev`. Run `MIX_ENV=test mix gettext.extract --merge` to refresh
-translation catalogs. Write migrations with explicit `up/0` and `down/0`; use
+Dialyzer runs through `scripts/dialyzer.sh` (called by `precommit`), uses the
+dev build by default, and caches its PLT and metrics under `_build/dev`. It only
+needs `mix`, `elixir` and `dialyzer` on PATH, so the same script runs locally and
+in CI; `DIALYZER_MIX_ENV` overrides the build. Run
+`MIX_ENV=test mix gettext.extract --merge` to refresh translation catalogs. Write migrations with explicit `up/0` and `down/0`; use
 `mix excellent_migrations.check_safety` to check them without running them.
 
 ## Container image and Helm chart

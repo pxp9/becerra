@@ -34,25 +34,6 @@
           beam = lib.getAttrFromPath [ "beam" "packages" ("erlang_" + otpMajor) ] pkgs;
           elixir = lib.getAttrFromPath [ ("elixir_" + lib.replaceStrings ["."] ["_"] elixirSeries) ] beam;
 
-          dialyzerIncremental = pkgs.writeShellApplication {
-            name = "dialyzer-incremental";
-            runtimeInputs = [ beam.erlang elixir ];
-            text = ''
-              export MIX_ENV="''${MIX_ENV:-dev}"
-              mix compile
-
-              project_build="$PWD/_build/$MIX_ENV"
-              elixir_lib="$(elixir -e 'IO.write(Path.dirname(to_string(:code.lib_dir(:elixir))))')"
-              export ERL_LIBS="$elixir_lib:$project_build/lib''${ERL_LIBS:+:$ERL_LIBS}"
-
-              exec dialyzer --incremental \
-                --plt "$project_build/dialyzer.iplt" \
-                --metrics_file "$project_build/dialyzer-metrics.txt" \
-                --apps erts kernel stdlib compiler crypto public_key ssl asn1 inets \
-                  "$elixir_lib"/*/ebin "$project_build"/lib/*/ebin \
-                --warning_apps "$project_build/lib/becerra/ebin"
-            '';
-          };
         in
         {
           default = pkgs.mkShell {
@@ -61,7 +42,6 @@
               elixir
               pkgs.coreutils
               pkgs.postgresql
-              dialyzerIncremental
             ] ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.inotify-tools ];
 
             shellHook = ''

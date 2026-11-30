@@ -100,6 +100,22 @@ defmodule Becerra.FeedsTest do
     assert %Feed{etag: ~s("v2"), last_fetched_at: %DateTime{}} = Repo.get!(Feed, feed.id)
   end
 
+  test "queues the latest ten on subscription, then all unseen entries in chronological order",
+       %{feed: feed} do
+    snapshot = Enum.map([12, 10, 11 | Enum.to_list(9..1//-1)], &dated_entry/1)
+    expect_feed(snapshot, ~s("v1"))
+
+    assert :ok = perform_job(PollFeed, %{feed_id: feed.id})
+    assert Repo.aggregate(Entry, :count) == 12
+    assert queued_titles() == Enum.map(3..12, &"Entry #{&1}")
+
+    updates = Enum.map([24, 22, 23 | Enum.to_list(21..13//-1)], &dated_entry/1)
+    expect_feed(updates ++ snapshot, ~s("v2"), ~s("v1"))
+
+    assert :ok = perform_job(PollFeed, %{feed_id: feed.id})
+    assert queued_titles() == Enum.map(3..24, &"Entry #{&1}")
+  end
+
   test "a not-modified response keeps the previous ETag and creates no entries", %{feed: feed} do
     expect_feed([{"one", "Already seen"}], ~s("v1"))
     assert :ok = perform_job(PollFeed, %{feed_id: feed.id})
@@ -276,12 +292,31 @@ defmodule Becerra.FeedsTest do
     end)
   end
 
+  defp queued_titles do
+    titles =
+      Repo.all(
+        from event in TopicEvent,
+          join: entry in assoc(event, :entry),
+          select: {event.id, entry.title}
+      )
+      |> Map.new()
+
+    all_enqueued(worker: DeliverTopicEvent)
+    |> Enum.sort_by(& &1.id)
+    |> Enum.map(&Map.fetch!(titles, &1.args["topic_event_id"]))
+  end
+
+  defp dated_entry(number) do
+    date = DateTime.add(~U[2026-01-01 12:00:00Z], number, :day)
+    pub_date = Calendar.strftime(date, "%a, %d %b %Y %H:%M:%S GMT")
+    {Integer.to_string(number), "Entry #{number}", "<pubDate>#{pub_date}</pubDate>"}
+  end
+
   defp rss(items) do
     entries =
-      Enum.map_join(items, fn {id, title} ->
-        """
-        <item><guid>#{id}</guid><title>#{title}</title><link>https://example.org/releases/#{id}</link></item>
-        """
+      Enum.map_join(items, fn
+        {id, title} -> rss_item(id, title, "")
+        {id, title, extra} -> rss_item(id, title, extra)
       end)
 
     """
@@ -292,6 +327,12 @@ defmodule Becerra.FeedsTest do
       <description>Software release feed</description>
       #{entries}
     </channel></rss>
+    """
+  end
+
+  defp rss_item(id, title, extra) do
+    """
+    <item><guid>#{id}</guid><title>#{title}</title><link>https://example.org/releases/#{id}</link>#{extra}</item>
     """
   end
 end

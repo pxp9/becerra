@@ -12,6 +12,7 @@ defmodule Becerra.Feeds do
 
   @poll_interval 5 * 60
   @schedule_lookahead 60
+  @initial_entry_limit 10
 
   def create_feed(attrs), do: %Feed{} |> Feed.changeset(attrs) |> Repo.insert()
 
@@ -92,8 +93,9 @@ defmodule Becerra.Feeds do
   end
 
   @doc """
-  Persists normalized entries and topic events together. A new subscription gets
-  the current feed snapshot; existing subscriptions get only newly seen entries.
+  Persists entries and topic events together. New subscriptions get up to ten
+  recent entries from the current feed; existing subscriptions get only unseen
+  entries. Both are queued from oldest to newest.
   """
   def record_poll(%Feed{id: id, last_fetched_at: previous_poll}, response) do
     Repo.transact(fn ->
@@ -125,35 +127,53 @@ defmodule Becerra.Feeds do
   end
 
   defp persist_response(feed, %RemoteResult{items: items, fetch: fetch}, now) do
-    rows = Enum.map(items, &Entry.attributes(&1, feed.id, now))
+    rows = chronological_rows(items, feed.id, now)
+    fingerprints = Enum.map(rows, & &1.fingerprint)
 
     {_count, inserted} =
       Repo.insert_all(Entry, rows,
         on_conflict: :nothing,
         conflict_target: [:feed_id, :fingerprint],
-        returning: [:id, :title]
+        returning: [:id, :fingerprint, :title]
       )
 
     sources = Dispatch.ingestion_sources(feed.id)
-    new_entries = if feed.last_fetched_at, do: inserted, else: []
-    current = current_entries_for_initial_polls(sources, feed.id, rows)
+    new_entries = if feed.last_fetched_at, do: in_feed_order(inserted, fingerprints), else: []
+    current = initial_entries(sources, feed.id, fingerprints)
     :ok = Dispatch.record_topic_events(sources, new_entries, current, now)
 
     update_fetch_state(feed, %{last_fetched_at: now, etag: fetch.etag})
   end
 
-  defp current_entries_for_initial_polls(sources, feed_id, rows) do
-    if Enum.any?(sources, & &1.initial_pending_at) do
-      fingerprints = Enum.map(rows, & &1.fingerprint)
+  defp chronological_rows(items, feed_id, now) do
+    items
+    |> Enum.map(&Entry.attributes(&1, feed_id, now))
+    |> Enum.uniq_by(& &1.fingerprint)
+    # For equal or missing dates, assume the feed lists newest first.
+    |> Enum.reverse()
+    |> Enum.sort_by(&publication_order/1)
+  end
 
-      Repo.all(
-        from entry in Entry,
-          where: entry.feed_id == ^feed_id and entry.fingerprint in ^fingerprints,
-          order_by: [asc_nulls_last: entry.published_at, asc: entry.id]
-      )
+  defp publication_order(%{published_at: nil}), do: {0, 0}
+  defp publication_order(%{published_at: time}), do: {1, DateTime.to_unix(time, :microsecond)}
+
+  defp initial_entries(sources, feed_id, fingerprints) do
+    if Enum.any?(sources, & &1.initial_pending_at) do
+      recent = Enum.take(fingerprints, -@initial_entry_limit)
+
+      Entry
+      |> where([entry], entry.feed_id == ^feed_id and entry.fingerprint in ^recent)
+      |> select([entry], map(entry, [:id, :fingerprint, :title]))
+      |> Repo.all()
+      |> in_feed_order(recent)
     else
       []
     end
+  end
+
+  defp in_feed_order(entries, fingerprints) do
+    by_fingerprint = Map.new(entries, &{&1.fingerprint, &1})
+    for fingerprint <- fingerprints, entry = Map.get(by_fingerprint, fingerprint), do: entry
   end
 
   defp update_fetch_state(feed, attrs) do

@@ -84,7 +84,8 @@ defmodule Becerra.Telegram.Deliveries do
       if title == "", do: gettext("Untitled feed entry"), else: String.byte_slice(title, 0, 1_024)
 
     url = entry.url && String.byte_slice(entry.url, 0, 2_048)
-    text = Enum.join(Enum.reject([title, url], &is_nil/1), "\n\n")
+    date = entry.published_at && Calendar.strftime(entry.published_at, "%d-%m-%Y")
+    text = Enum.join(Enum.reject([title, url, date], &is_nil/1), "\n\n")
 
     preview_url = if url == entry.url, do: url
 

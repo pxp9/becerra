@@ -22,7 +22,8 @@ defmodule Becerra.Telegram.DeliveriesTest do
         feed_id: feed.id,
         fingerprint: "release-1",
         title: "Release 1",
-        url: "https://example.org/releases/1"
+        url: "https://example.org/releases/1",
+        published_at: ~U[2026-01-03 12:00:00.000000Z]
       })
 
     client = [token: "0:fixture", adapter: Telegram]
@@ -37,7 +38,8 @@ defmodule Becerra.Telegram.DeliveriesTest do
     assert event.id in Deliveries.pending_ids(100)
     assert Deliveries.last_delivered_at(ctx.source) == nil
 
-    Telegram.expect(:send_message, fn %{chat_id: -1001, message_thread_id: 12} ->
+    Telegram.expect(:send_message, fn %{chat_id: -1001, message_thread_id: 12, text: text} ->
+      assert text == "Release 1\n\nhttps://example.org/releases/1\n\n03-01-2026"
       %{message_id: 99}
     end)
 

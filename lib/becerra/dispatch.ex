@@ -270,7 +270,9 @@ defmodule Becerra.Dispatch do
     now = DateTime.utc_now(:microsecond)
 
     jobs =
-      Enum.flat_map(inserted, fn event ->
+      inserted
+      |> Enum.sort_by(& &1.id)
+      |> Enum.flat_map(fn event ->
         [DeliverTopicEvent.new(%{topic_event_id: event.id})] ++
           Webhooks.enqueue(event, Map.get(subscriptions, event.topic_id, []), now)
       end)

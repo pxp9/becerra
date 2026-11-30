@@ -66,7 +66,7 @@ defmodule BecerraWeb.DashboardCrudTest do
 
     source = Dispatch.get_source(ctx.dispatcher, feed.id)
     assert [%Topic{name: "Releases"}] = Dispatch.route_topics(source, "New Release")
-    assert [] = Dispatch.route_topics(source, "Issue closed")
+    assert [%Topic{name: "General"}] = Dispatch.route_topics(source, "Issue closed")
 
     view
     |> form("#update-rule-#{rule.id}", %{

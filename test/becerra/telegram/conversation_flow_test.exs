@@ -87,7 +87,7 @@ defmodule Becerra.Telegram.ConversationFlowTest do
 
     assert [%{id: id}] = Dispatch.route_topics(source, "New Release")
     assert id == ctx.topic.id
-    assert [] == Dispatch.route_topics(source, "A different entry")
+    assert [%{name: "General"}] = Dispatch.route_topics(source, "A different entry")
   end
 
   test "bind and new_topic each ask for a name before changing Telegram state", ctx do

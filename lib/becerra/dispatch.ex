@@ -215,8 +215,7 @@ defmodule Becerra.Dispatch do
   @doc """
   Returns distinct topics for an entry from an enabled feed.
 
-  General is the default only when the feed has no rules in this dispatcher.
-  When rules exist but none match, the entry is not routed.
+  General is the fallback when no rule matches.
   """
   def route_topics(%DispatcherFeed{} = source, title) do
     source
@@ -285,13 +284,14 @@ defmodule Becerra.Dispatch do
     [routing_rules: :topic, dispatcher: [topics: general_topics]]
   end
 
-  defp matching_topics(%DispatcherFeed{routing_rules: [], dispatcher: dispatcher}, _title),
-    do: dispatcher.topics
-
-  defp matching_topics(%DispatcherFeed{routing_rules: rules}, title) do
+  defp matching_topics(%DispatcherFeed{routing_rules: rules, dispatcher: dispatcher}, title) do
     rules
     |> Stream.filter(&RoutingRule.matches?(&1, title))
     |> Stream.map(& &1.topic)
     |> Enum.uniq_by(& &1.id)
+    |> case do
+      [] -> dispatcher.topics
+      topics -> topics
+    end
   end
 end

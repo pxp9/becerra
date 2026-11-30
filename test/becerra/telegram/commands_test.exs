@@ -47,7 +47,7 @@ defmodule Becerra.Telegram.CommandsTest do
     assert [%{name: "Releases", telegram_thread_id: 12}] =
              Dispatch.route_topics(source, "New Release")
 
-    assert [] = Dispatch.route_topics(source, "Issue updated")
+    assert [%{name: "General"}] = Dispatch.route_topics(source, "Issue updated")
   end
 
   test "an ordinary member cannot subscribe a feed for a registered forum", %{client: client} do

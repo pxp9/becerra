@@ -50,8 +50,9 @@ defmodule Becerra.DispatchTest do
            |> Enum.sort() == [releases.id, updates.id]
   end
 
-  test "non-matching rules suppress the default fallback", ctx do
+  test "General receives only entries that match neither routing rule", ctx do
     releases = topic!(ctx.dispatcher, "Releases", 12)
+    updates = topic!(ctx.dispatcher, "Updates", 13)
 
     assert {:ok, _rule} =
              Dispatch.create_rule(ctx.source, %{
@@ -60,9 +61,19 @@ defmodule Becerra.DispatchTest do
                match_text: "Release"
              })
 
-    assert [^releases] = Dispatch.route_topics(ctx.source, "RELEASE v2.0")
-    assert [] = Dispatch.route_topics(ctx.source, "Issue closed")
-    assert [] = Dispatch.route_topics(ctx.source, nil)
+    assert {:ok, _rule} =
+             Dispatch.create_rule(ctx.source, %{
+               topic_id: updates.id,
+               match_kind: :title_contains,
+               match_text: "updated"
+             })
+
+    assert [^releases] =
+             Dispatch.route_topics(ctx.source, "beam-bots released v0.34.1 at beam-bots/bb")
+
+    assert [^updates] = Dispatch.route_topics(ctx.source, "Issue UPDATED")
+    assert [%Topic{name: "General"}] = Dispatch.route_topics(ctx.source, "Issue closed")
+    assert [%Topic{name: "General"}] = Dispatch.route_topics(ctx.source, nil)
   end
 
   test "rules cannot target a missing topic even through a direct context call", %{source: source} do

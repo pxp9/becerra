@@ -54,7 +54,7 @@ defmodule Becerra.DispatchCrudTest do
     assert %RoutingRule{match_kind: :title_contains, match_text: "Release"} = updated
     assert [%{id: id}] = Dispatch.route_topics(ctx.source, "New Release")
     assert id == ctx.topic.id
-    assert [] = Dispatch.route_topics(ctx.source, "Issue closed")
+    assert [%{name: "General"}] = Dispatch.route_topics(ctx.source, "Issue closed")
 
     {:ok, foreign} = Dispatch.register_dispatcher(%{owner_telegram_id: 43, forum_chat_id: -1002})
     assert Dispatch.get_rule(foreign, rule.id) == nil

@@ -12,7 +12,7 @@ you care about and send new posts to the topics where they belong.
 - **Follow feeds.** Add a blog, changelog, or news feed. Becerra starts with up to
   10 recent entries, then checks for new ones. Each batch goes from oldest to newest.
 - **Route posts to topics.** Send entries with “Release” in the title to a
-  Releases topic, for example. A feed with no rules posts to General.
+  Releases topic, for example. Entries that match no rules go to General.
 - **Manage it from Telegram or the dashboard.** The bot and dashboard let you
   manage feeds and routing. The dashboard also shows delivery status and lets
   you manage webhooks and API tokens.

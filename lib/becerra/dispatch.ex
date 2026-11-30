@@ -77,6 +77,25 @@ defmodule Becerra.Dispatch do
     |> Repo.insert()
   end
 
+  @doc "Registers a Telegram thread, optionally refreshing its name when known."
+  def ensure_topic(%NotificationDispatcher{} = dispatcher, thread_id, name, opts \\ []) do
+    on_conflict = if opts[:rename], do: {:replace, [:name, :updated_at]}, else: :nothing
+
+    result =
+      %Topic{dispatcher_id: dispatcher.id}
+      |> Topic.changeset(%{telegram_thread_id: thread_id, name: name})
+      |> Repo.insert(
+        conflict_target: [:dispatcher_id, :telegram_thread_id],
+        on_conflict: on_conflict,
+        returning: true
+      )
+
+    case result do
+      {:ok, %Topic{id: nil}} -> {:ok, get_topic(dispatcher, thread_id)}
+      result -> result
+    end
+  end
+
   def enable_feed(%NotificationDispatcher{id: dispatcher_id}, %Feed{id: feed_id}) do
     Repo.transact(fn ->
       with {:ok, source} <- insert_enabled_source(dispatcher_id, feed_id),
@@ -84,6 +103,48 @@ defmodule Becerra.Dispatch do
         {:ok, source}
       end
     end)
+  end
+
+  @doc "Follows a feed and installs its topic rule before the first poll can run."
+  def subscribe(%NotificationDispatcher{} = dispatcher, %Feed{} = feed, topic) do
+    Repo.transact(fn ->
+      with {:ok, source} <- subscription_source(dispatcher, feed),
+           :ok <- ensure_subscription_rule(source, topic) do
+        {:ok, source}
+      end
+    end)
+  end
+
+  defp subscription_source(dispatcher, feed) do
+    source =
+      DispatcherFeed
+      |> where([source], source.dispatcher_id == ^dispatcher.id and source.feed_id == ^feed.id)
+      |> lock("FOR UPDATE")
+      |> Repo.one()
+
+    case source do
+      nil -> enable_feed(dispatcher, feed)
+      source -> {:ok, source}
+    end
+  end
+
+  defp ensure_subscription_rule(_source, nil), do: :ok
+
+  defp ensure_subscription_rule(source, %Topic{id: topic_id}) do
+    exists? =
+      RoutingRule
+      |> where([rule], rule.dispatcher_feed_id == ^source.id and rule.topic_id == ^topic_id)
+      |> where([rule], rule.match_kind == :all)
+      |> Repo.exists?()
+
+    if exists? do
+      :ok
+    else
+      case create_rule(source, %{topic_id: topic_id, match_kind: :all}) do
+        {:ok, _rule} -> :ok
+        {:error, _reason} = error -> error
+      end
+    end
   end
 
   def initial_poll_pending?(feed_id) do

@@ -65,6 +65,29 @@ defmodule Becerra.Telegram.CommandsTest do
     assert Repo.aggregate(Feed, :count) == 0
   end
 
+  test "subscribing from an older topic registers its thread without duplicating rules", %{
+    client: client
+  } do
+    Telegram.stub(:get_chat_member, %{status: "administrator"})
+
+    {:ok, dispatcher} =
+      Dispatch.register_dispatcher(%{owner_telegram_id: 42, forum_chat_id: -1001})
+
+    url = "https://example.org/fly.atom"
+    command = forum_command("subscribe", url, 31)
+
+    assert Commands.execute(client, command) =~ "Topic 31"
+    assert Commands.execute(client, command) =~ "Topic 31"
+
+    feed = Repo.get_by!(Feed, url: url)
+    source = Dispatch.get_source(dispatcher, feed.id)
+    assert [%{id: topic_id, telegram_thread_id: 31}] = Dispatch.route_topics(source, "Any title")
+    assert [%{topic_id: ^topic_id, match_kind: :all}] = Dispatch.list_rules(dispatcher)
+
+    assert Commands.execute(client, forum_command("bind", "Fly.io", 31)) =~ "topic is ready"
+    assert %{id: ^topic_id, name: "Fly.io"} = Dispatch.get_topic(dispatcher, 31)
+  end
+
   defp forum_command(name, argument \\ "", thread_id \\ nil) do
     %{
       "command" => name,

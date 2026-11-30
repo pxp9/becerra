@@ -19,6 +19,11 @@ you care about and send new posts to the topics where they belong.
 - **Connect other tools.** Signed HTTPS webhooks let other apps follow a topic.
   The MCP server lets compatible clients manage feeds, rules, and subscriptions.
 
+Run `/subscribe` inside a forum topic to route every entry from the feed there.
+Becerra automatically registers new topics created in a forum you've connected
+with `/register`. If an older topic isn't known yet, `/subscribe` still routes
+to it by thread ID; use `/bind` to give it a display name.
+
 Becerra is self-hosted and built with Elixir, Phoenix, and PostgreSQL. The
 instance owner controls who can manage the bot and dashboard through linked
 Telegram accounts.

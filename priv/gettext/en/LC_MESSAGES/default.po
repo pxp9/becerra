@@ -36,6 +36,10 @@ msgid "System theme"
 msgstr ""
 
 #, elixir-autogen, elixir-format
+msgid "Topic %{id}"
+msgstr ""
+
+#, elixir-autogen, elixir-format
 msgid "Untitled feed entry"
 msgstr ""
 
@@ -92,11 +96,11 @@ msgid "✅ Authorized Telegram user %{id}. They can now /register and manage the
 msgstr ""
 
 #, elixir-autogen, elixir-format
-msgid "✅ Done! Feed %{id} is enabled. I'll fetch %{feed} now and check it every five minutes.\n\n📬 Without a routing rule, entries go to General."
+msgid "✅ Done! Feed %{id} is enabled. I'll fetch %{feed} now and check it every five minutes."
 msgstr ""
 
 #, elixir-autogen, elixir-format
-msgid "✅ Forum registered! Try /subscribe to follow a feed. New feeds without rules go to General."
+msgid "✅ Forum registered! Send /subscribe in the topic where you want the feed to post."
 msgstr ""
 
 #, elixir-autogen, elixir-format
@@ -120,7 +124,7 @@ msgid "🏷️ Chat type: %{type}"
 msgstr ""
 
 #, elixir-autogen, elixir-format
-msgid "👋 Hi! I'm Becerra. I'll help you follow feeds in your Telegram topics.\n\n📡 /subscribe — Follow a feed\n📌 /attach — Route a feed into this topic\n🧵 /new_topic — Create a topic\n🔗 /bind — Connect an existing topic\n🛠️ /register — Connect this forum group\n👥 /groups — See your groups in DM\n📋 /rules — List routing rules\n🗑️ /unsubscribe — Stop following a feed\n🧹 /detach — Delete a routing rule\n🪪 /whoami — Show your Telegram ID and profile\n❌ /cancel — Exit the current prompt\n"
+msgid "👋 Hi! I'm Becerra. I'll help you follow feeds in your Telegram topics.\n\n📡 /subscribe — Follow a feed in the current topic\n📌 /attach — Route a feed into this topic\n🧵 /new_topic — Create a topic\n🔗 /bind — Connect an existing topic\n🛠️ /register — Connect this forum group\n👥 /groups — See your groups in DM\n📋 /rules — List routing rules\n🗑️ /unsubscribe — Stop following a feed\n🧹 /detach — Delete a routing rule\n🪪 /whoami — Show your Telegram ID and profile\n❌ /cancel — Exit the current prompt\n"
 msgstr ""
 
 #, elixir-autogen, elixir-format
@@ -216,7 +220,15 @@ msgid "📡 %{n} feeds polled · %{f} failing"
 msgstr ""
 
 #, elixir-autogen, elixir-format
+msgid "📬 All entries from this feed will go to %{topic}."
+msgstr ""
+
+#, elixir-autogen, elixir-format
 msgid "📬 Telegram — %{p} pending · %{f} failed · %{u} uncertain"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "📬 Without a routing rule, entries go to General."
 msgstr ""
 
 #, elixir-autogen, elixir-format
@@ -320,7 +332,7 @@ msgid "🧵 Topic ID: %{id}"
 msgstr ""
 
 #, elixir-autogen, elixir-format
-msgid "🧵 Topic created: %{name}. Open it and send /attach to route a feed there."
+msgid "🧵 Topic created: %{name}. Open it and send /subscribe to follow a feed there."
 msgstr ""
 
 #, elixir-autogen, elixir-format

@@ -5,9 +5,10 @@ defmodule Becerra.Telegram.Bot do
 
   require Logger
 
+  alias Becerra.Dispatch
   alias Becerra.Telegram.{AdminCommand, Conversation, Conversations}
   alias ExGram.Cnt
-  alias ExGram.Model.{Chat, LinkPreviewOptions, Message, Update, User}
+  alias ExGram.Model.{Chat, ForumTopicCreated, LinkPreviewOptions, Message, Update, User}
 
   command("start", description: "Start the bot")
   command("help", description: "Show available commands")
@@ -38,6 +39,25 @@ defmodule Becerra.Telegram.Bot do
 
   def handle({:text, text, %Message{}}, context) do
     enqueue(context, nil, text)
+    context
+  end
+
+  def handle(
+        {:message,
+         %Message{
+           chat: %Chat{id: chat_id, type: "supergroup", is_forum: true},
+           forum_topic_created: %ForumTopicCreated{name: name}
+         } = message},
+        context
+      ) do
+    # The creation service message is the root of the new thread.
+    thread_id = message.message_thread_id || message.message_id
+
+    with true <- is_integer(thread_id) and thread_id > 1,
+         %{} = dispatcher <- Dispatch.get_dispatcher(chat_id) do
+      Dispatch.ensure_topic(dispatcher, thread_id, name, rename: true)
+    end
+
     context
   end
 

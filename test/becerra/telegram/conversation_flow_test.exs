@@ -9,7 +9,7 @@ defmodule Becerra.Telegram.ConversationFlowTest do
   alias Becerra.Telegram.{AdminCommand, Bot, Conversation, Conversations}
   alias ExGram.Adapter.Test, as: Telegram
   alias ExGram.Cnt
-  alias ExGram.Model.{Chat, Message, Update, User}
+  alias ExGram.Model.{Chat, ForumTopicCreated, Message, Update, User}
 
   setup do
     start_supervised!(Telegram)
@@ -26,7 +26,7 @@ defmodule Becerra.Telegram.ConversationFlowTest do
     %{dispatcher: dispatcher, topic: topic, client: client}
   end
 
-  test "subscribe prompts for the URL, retries bad input, then enables the feed", ctx do
+  test "subscribe retries bad input and routes all entries into the current topic", ctx do
     expect_reply("Send me the URL")
     run_update(ctx.client, forum_update(100, :subscribe))
 
@@ -36,6 +36,7 @@ defmodule Becerra.Telegram.ConversationFlowTest do
 
     expect_reply("✅ Done!", fn text ->
       assert text =~ "https://example.org/news.atom"
+      assert text =~ "Releases"
       refute text =~ "fixture-key"
     end)
 
@@ -43,8 +44,29 @@ defmodule Becerra.Telegram.ConversationFlowTest do
     run_update(ctx.client, forum_update(102, url))
     feed = Repo.get_by!(Feed, url: url)
     assert source = Dispatch.get_source(ctx.dispatcher, feed.id)
-    assert [%{name: "General"}] = Dispatch.route_topics(source, "Anything")
+
+    assert [%{name: "Releases", telegram_thread_id: 12}] =
+             Dispatch.route_topics(source, "Anything")
+
     assert Repo.aggregate(Conversation, :count) == 0
+  end
+
+  test "a Telegram topic creation registers the topic only in a connected forum", ctx do
+    message = %Message{
+      chat: %Chat{id: -1001, type: "supergroup", is_forum: true},
+      message_id: 31,
+      forum_topic_created: %ForumTopicCreated{name: "Fly.io"}
+    }
+
+    unknown_forum = %{message | chat: %{message.chat | id: -1002}}
+    Bot.handle({:message, unknown_forum}, %Cnt{})
+    assert Dispatch.get_dispatcher(-1002) == nil
+
+    Bot.handle({:message, message}, %Cnt{})
+    assert %{id: topic_id, name: "Fly.io"} = Dispatch.get_topic(ctx.dispatcher, 31)
+
+    Bot.handle({:message, message}, %Cnt{})
+    assert %{id: ^topic_id} = Dispatch.get_topic(ctx.dispatcher, 31)
   end
 
   test "attach lists enabled feeds, asks for a filter, and routes to the current topic", ctx do

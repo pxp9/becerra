@@ -79,7 +79,7 @@ defmodule Becerra.Telegram.Commands do
          {:ok, _dispatcher} <- ensure_dispatcher(id, actor) do
       {:ok,
        gettext(
-         "✅ Forum registered! Try /subscribe to follow a feed. New feeds without rules go to General."
+         "✅ Forum registered! Send /subscribe in the topic where you want the feed to post."
        )}
     end
   end
@@ -89,7 +89,7 @@ defmodule Becerra.Telegram.Commands do
     with {:ok, name} <- topic_name(command["argument"]),
          {:ok, dispatcher} <-
            authorized_dispatcher(client, command["chat_id"], command["actor_id"]),
-         {:ok, _topic} <- ensure_topic(dispatcher, thread_id, name) do
+         {:ok, _topic} <- Dispatch.ensure_topic(dispatcher, thread_id, name, rename: true) do
       {:ok, gettext("🔗 This topic is ready for routing rules. Try /attach here to add a feed.")}
     end
   end
@@ -99,9 +99,9 @@ defmodule Becerra.Telegram.Commands do
          {:ok, dispatcher} <-
            authorized_dispatcher(client, command["chat_id"], command["actor_id"]),
          {:ok, thread_id} <- create_forum_topic(client, dispatcher.forum_chat_id, name),
-         {:ok, _topic} <- ensure_topic(dispatcher, thread_id, name) do
+         {:ok, _topic} <- Dispatch.ensure_topic(dispatcher, thread_id, name, rename: true) do
       {:ok,
-       gettext("🧵 Topic created: %{name}. Open it and send /attach to route a feed there.",
+       gettext("🧵 Topic created: %{name}. Open it and send /subscribe to follow a feed there.",
          name: name
        )}
     end
@@ -111,13 +111,16 @@ defmodule Becerra.Telegram.Commands do
     with {:ok, chat_id, url} <- subscription_args(command),
          {:ok, dispatcher} <- authorized_dispatcher(client, chat_id, command["actor_id"]),
          {:ok, feed} <- Feeds.get_or_create_feed(url),
-         {:ok, _source} <- ensure_source(dispatcher, feed) do
-      {:ok,
-       gettext(
-         "✅ Done! Feed %{id} is enabled. I'll fetch %{feed} now and check it every five minutes.\n\n📬 Without a routing rule, entries go to General.",
-         id: feed.id,
-         feed: feed_label(feed.url)
-       )}
+         {:ok, topic} <- subscription_topic(dispatcher, command),
+         {:ok, _source} <- Dispatch.subscribe(dispatcher, feed, topic) do
+      message =
+        gettext(
+          "✅ Done! Feed %{id} is enabled. I'll fetch %{feed} now and check it every five minutes.",
+          id: feed.id,
+          feed: feed_label(feed.url)
+        )
+
+      {:ok, message <> "\n\n" <> subscription_destination(topic)}
     end
   end
 
@@ -164,7 +167,7 @@ defmodule Becerra.Telegram.Commands do
       gettext("""
       👋 Hi! I'm Becerra. I'll help you follow feeds in your Telegram topics.
 
-      📡 /subscribe — Follow a feed
+      📡 /subscribe — Follow a feed in the current topic
       📌 /attach — Route a feed into this topic
       🧵 /new_topic — Create a topic
       🔗 /bind — Connect an existing topic
@@ -392,19 +395,21 @@ defmodule Becerra.Telegram.Commands do
     end
   end
 
-  defp ensure_topic(dispatcher, thread_id, name) do
+  defp subscription_topic(dispatcher, %{"forum" => true, "thread_id" => thread_id})
+       when is_integer(thread_id) and thread_id > 1 do
     case Dispatch.get_topic(dispatcher, thread_id) do
-      nil -> Dispatch.register_topic(dispatcher, %{telegram_thread_id: thread_id, name: name})
+      nil -> Dispatch.ensure_topic(dispatcher, thread_id, gettext("Topic %{id}", id: thread_id))
       topic -> {:ok, topic}
     end
   end
 
-  defp ensure_source(dispatcher, feed) do
-    case Dispatch.get_source(dispatcher, feed.id) do
-      nil -> Dispatch.enable_feed(dispatcher, feed)
-      source -> {:ok, source}
-    end
-  end
+  defp subscription_topic(_dispatcher, _command), do: {:ok, nil}
+
+  defp subscription_destination(nil),
+    do: gettext("📬 Without a routing rule, entries go to General.")
+
+  defp subscription_destination(topic),
+    do: gettext("📬 All entries from this feed will go to %{topic}.", topic: topic.name)
 
   defp route_target(%NotificationDispatcher{} = dispatcher, feed_id, thread_id) do
     with source when not is_nil(source) <- Dispatch.get_source(dispatcher, feed_id),

@@ -17,6 +17,7 @@ defmodule Becerra.Telegram.Commands do
   }
 
   @max_id 9_223_372_036_854_775_807
+  @feed_list_limit 25
 
   def execute(client, command) do
     case result(client, command) do
@@ -40,7 +41,15 @@ defmodule Becerra.Telegram.Commands do
     end
   end
 
-  defp run(_client, %{"command" => "rules"}), do: {:error, :forum_only}
+  defp run(client, %{"command" => "list_feeds", "forum" => true} = command) do
+    with {:ok, dispatcher} <-
+           authorized_dispatcher(client, command["chat_id"], command["actor_id"]) do
+      {:ok, feeds_text(dispatcher)}
+    end
+  end
+
+  defp run(_client, %{"command" => name}) when name in ["rules", "list_feeds"],
+    do: {:error, :forum_only}
 
   defp run(_client, %{"command" => "status", "actor_id" => actor}) do
     with :ok <- require_owner(actor) do
@@ -168,6 +177,7 @@ defmodule Becerra.Telegram.Commands do
       👋 Hi! I'm Becerra. I'll help you follow feeds in your Telegram topics.
 
       📡 /subscribe — Follow a feed in the current topic
+      📰 /list_feeds — List feeds followed in this forum
       📌 /attach — Route a feed into this topic
       🧵 /new_topic — Create a topic
       🔗 /bind — Connect an existing topic
@@ -190,6 +200,28 @@ defmodule Becerra.Telegram.Commands do
       """)
 
     if owner?, do: help <> "\n" <> owner_help, else: help
+  end
+
+  defp feeds_text(dispatcher) do
+    case Dispatch.list_sources(dispatcher, @feed_list_limit + 1) do
+      [] ->
+        gettext("📭 No feeds followed in this forum. Use /subscribe to add one.")
+
+      sources ->
+        {shown, remaining} = Enum.split(sources, @feed_list_limit)
+        lines = Enum.map(shown, &"• ##{&1.feed_id} — #{feed_label(&1.feed.url)}")
+        text = Enum.join([gettext("📰 Feeds followed in this forum:") | lines], "\n")
+
+        if remaining == [] do
+          text
+        else
+          text <>
+            "\n\n" <>
+            gettext("Showing the first %{limit} feeds. See the dashboard for more.",
+              limit: @feed_list_limit
+            )
+        end
+    end
   end
 
   defp rules_text(dispatcher) do

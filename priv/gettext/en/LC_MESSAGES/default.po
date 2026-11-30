@@ -28,6 +28,10 @@ msgid "Light theme"
 msgstr ""
 
 #, elixir-autogen, elixir-format
+msgid "Showing the first %{limit} feeds. See the dashboard for more."
+msgstr ""
+
+#, elixir-autogen, elixir-format
 msgid "Something went wrong!"
 msgstr ""
 
@@ -124,7 +128,7 @@ msgid "🏷️ Chat type: %{type}"
 msgstr ""
 
 #, elixir-autogen, elixir-format
-msgid "👋 Hi! I'm Becerra. I'll help you follow feeds in your Telegram topics.\n\n📡 /subscribe — Follow a feed in the current topic\n📌 /attach — Route a feed into this topic\n🧵 /new_topic — Create a topic\n🔗 /bind — Connect an existing topic\n🛠️ /register — Connect this forum group\n👥 /groups — See your groups in DM\n📋 /rules — List routing rules\n🗑️ /unsubscribe — Stop following a feed\n🧹 /detach — Delete a routing rule\n🪪 /whoami — Show your Telegram ID and profile\n❌ /cancel — Exit the current prompt\n"
+msgid "👋 Hi! I'm Becerra. I'll help you follow feeds in your Telegram topics.\n\n📡 /subscribe — Follow a feed in the current topic\n📰 /list_feeds — List feeds followed in this forum\n📌 /attach — Route a feed into this topic\n🧵 /new_topic — Create a topic\n🔗 /bind — Connect an existing topic\n🛠️ /register — Connect this forum group\n👥 /groups — See your groups in DM\n📋 /rules — List routing rules\n🗑️ /unsubscribe — Stop following a feed\n🧹 /detach — Delete a routing rule\n🪪 /whoami — Show your Telegram ID and profile\n❌ /cancel — Exit the current prompt\n"
 msgstr ""
 
 #, elixir-autogen, elixir-format
@@ -236,11 +240,19 @@ msgid "📭 I couldn't find that feed here. Reply with a number from the list."
 msgstr ""
 
 #, elixir-autogen, elixir-format
+msgid "📭 No feeds followed in this forum. Use /subscribe to add one."
+msgstr ""
+
+#, elixir-autogen, elixir-format
 msgid "📭 No feeds to attach yet. Send /subscribe to add one first."
 msgstr ""
 
 #, elixir-autogen, elixir-format
 msgid "📭 This group follows no feeds yet."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "📰 Feeds followed in this forum:"
 msgstr ""
 
 #, elixir-autogen, elixir-format

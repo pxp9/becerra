@@ -241,6 +241,28 @@ defmodule Becerra.Telegram.ConversationFlowTest do
     assert Dispatch.list_rules(ctx.dispatcher) == []
   end
 
+  test "list_feeds shows only the current forum's feeds and hides URL query strings", ctx do
+    expect_reply("No feeds followed")
+    run_update(ctx.client, forum_update(505, :list_feeds))
+
+    {:ok, feed} = Feeds.create_feed(%{url: "https://example.org/news.rss?key=fixture-key"})
+    {:ok, _source} = Dispatch.enable_feed(ctx.dispatcher, feed)
+
+    {:ok, other_dispatcher} =
+      Dispatch.register_dispatcher(%{owner_telegram_id: 42, forum_chat_id: -1002})
+
+    {:ok, other_feed} = Feeds.create_feed(%{url: "https://example.org/other-forum.rss"})
+    {:ok, _source} = Dispatch.enable_feed(other_dispatcher, other_feed)
+
+    expect_reply("Feeds followed in this forum:", fn text ->
+      assert text =~ "##{feed.id} — https://example.org/news.rss"
+      refute text =~ "fixture-key"
+      refute text =~ "other-forum.rss"
+    end)
+
+    run_update(ctx.client, forum_update(506, :list_feeds))
+  end
+
   test "unsubscribe stops following a feed and removes its rules", ctx do
     {:ok, feed} = Feeds.create_feed(%{url: "https://example.org/gone.rss"})
     {:ok, source} = Dispatch.enable_feed(ctx.dispatcher, feed)

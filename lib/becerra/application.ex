@@ -26,8 +26,12 @@ defmodule Becerra.Application do
 
   defp telegram_children do
     case ExGram.Token.fetch() do
-      nil -> []
-      token -> [ExGram, {Bot, method: :polling, token: token, handler_mode: :sync}]
+      nil ->
+        []
+
+      token ->
+        Bot.attach_debug_logger()
+        [ExGram, {Bot, method: :polling, token: token, handler_mode: :sync}]
     end
   end
 

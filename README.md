@@ -22,3 +22,10 @@ you care about and send new posts to the topics where they belong.
 Becerra is self-hosted and built with Elixir, Phoenix, and PostgreSQL. The
 instance owner controls who can manage the bot and dashboard through linked
 Telegram accounts.
+
+## Testing the bot locally
+
+Set `TELEGRAM_BOT_TOKEN` and your numeric `BOT_OWNER` in the dev `.env`,
+then restart `mix phx.server`. Use a separate BotFather token from production:
+only one instance should poll a bot. With no token, dev stays in offline preview
+mode. When enabled, look for `[ExGram] getUpdates` in the dev logs.

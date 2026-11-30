@@ -3,6 +3,8 @@ defmodule Becerra.Telegram.Bot do
 
   use ExGram.Bot, name: :becerra_bot, setup_commands: true
 
+  require Logger
+
   alias Becerra.Telegram.{AdminCommand, Conversation, Conversations}
   alias ExGram.Cnt
   alias ExGram.Model.{Chat, LinkPreviewOptions, Message, Update, User}
@@ -55,6 +57,55 @@ defmodule Becerra.Telegram.Bot do
       do: [message_thread_id: thread_id, link_preview_options: preview],
       else: [link_preview_options: preview]
   end
+
+  def attach_debug_logger do
+    if Application.get_env(:becerra, __MODULE__, [])[:debug] do
+      :telemetry.attach_many(
+        {__MODULE__, :debug},
+        [
+          [:ex_gram, :request, :start],
+          [:ex_gram, :request, :stop],
+          [:ex_gram, :request, :exception]
+        ],
+        &__MODULE__.log_request/4,
+        nil
+      )
+    end
+  end
+
+  # ExGram's raw request debug output includes the token in the URL.
+  @doc false
+  def log_request([:ex_gram, :request, :start], _, %{method: method}, _) do
+    Logger.debug("[ExGram] #{method} started")
+  end
+
+  def log_request(
+        [:ex_gram, :request, :stop],
+        %{duration: duration},
+        %{method: method, result: result},
+        _
+      ) do
+    ms = System.convert_time_unit(duration, :native, :millisecond)
+
+    case result do
+      {:ok, updates} when method == "getUpdates" and is_list(updates) ->
+        Logger.debug("[ExGram] #{method} succeeded in #{ms}ms (#{length(updates)} updates)")
+
+      {:ok, _response} ->
+        Logger.debug("[ExGram] #{method} succeeded in #{ms}ms")
+
+      {:error, %ExGram.Error{code: code}} ->
+        Logger.warning("[ExGram] #{method} failed in #{ms}ms (#{error_label(code)})")
+    end
+  end
+
+  def log_request([:ex_gram, :request, :exception], _, %{method: method}, _) do
+    Logger.warning("[ExGram] #{method} raised an exception")
+  end
+
+  defp error_label(%{reason: reason}) when is_atom(reason), do: reason
+  defp error_label(code) when is_integer(code) or is_atom(code), do: code
+  defp error_label(_code), do: :transport_error
 
   defp enqueue(%Cnt{update: %Update{update_id: id, message: %Message{} = message}}, command, text)
        when is_integer(id) and is_binary(text) do

@@ -81,13 +81,9 @@ else
     iterations: String.to_integer(System.get_env("PASSWORD_HASH_ITERATIONS", "310000"))
 
   bot_token =
-    if preview? do
-      ""
-    else
-      "TELEGRAM_BOT_TOKEN"
-      |> System.get_env(Map.get(local_env, "TELEGRAM_BOT_TOKEN", ""))
-      |> String.trim()
-    end
+    "TELEGRAM_BOT_TOKEN"
+    |> System.get_env(Map.get(local_env, "TELEGRAM_BOT_TOKEN", ""))
+    |> String.trim()
 
   if bot_token != "" do
     if not Regex.match?(~r/\A[0-9]+:[A-Za-z0-9_-]+\z/, bot_token) do
@@ -109,14 +105,14 @@ else
       Regex.match?(~r/\A[1-9][0-9]{0,18}\z/, bot_owner) ->
         String.to_integer(bot_owner)
 
+      bot_token != "" ->
+        raise "BOT_OWNER is required when TELEGRAM_BOT_TOKEN is set: use the owner's numeric Telegram user ID"
+
       preview? and bot_owner == "" ->
         1
 
       preview? ->
         raise "BOT_OWNER must be the numeric Telegram user ID"
-
-      bot_token != "" ->
-        raise "BOT_OWNER is required when TELEGRAM_BOT_TOKEN is set: use the owner's numeric Telegram user ID"
 
       true ->
         nil
@@ -130,8 +126,11 @@ else
     # Use the existing dev database and keep demo data strictly local.
     config :becerra, :dev_seeds, true
     config :becerra, BecerraWeb.Endpoint, http: [ip: {127, 0, 0, 1}]
-    config :becerra, Oban, queues: false, plugins: false
     config :ueberauth_oidcc, :issuers, []
+
+    if bot_token == "" do
+      config :becerra, Oban, queues: false, plugins: false
+    end
   end
 end
 

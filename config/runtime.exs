@@ -52,6 +52,8 @@ else
       %{}
     end
 
+  preview? = config_env() == :dev
+
   oidc_client_id =
     "TELEGRAM_OIDC_CLIENT_ID"
     |> System.get_env(Map.get(local_env, "TELEGRAM_OIDC_CLIENT_ID", ""))
@@ -69,23 +71,26 @@ else
     """
   end
 
-  # Ueberauth resolves these tuples at request time; keep the values in the OS env.
   config :ueberauth_oidcc, :providers,
     telegram: [
-      client_id: oidc_client_id,
-      client_secret: oidc_client_secret
+      client_id: if(preview?, do: "", else: oidc_client_id),
+      client_secret: if(preview?, do: "", else: oidc_client_secret)
     ]
 
   config :becerra, Becerra.Accounts.Password,
     iterations: String.to_integer(System.get_env("PASSWORD_HASH_ITERATIONS", "310000"))
 
   bot_token =
-    "TELEGRAM_BOT_TOKEN"
-    |> System.get_env(Map.get(local_env, "TELEGRAM_BOT_TOKEN", ""))
-    |> String.trim()
+    if preview? do
+      ""
+    else
+      "TELEGRAM_BOT_TOKEN"
+      |> System.get_env(Map.get(local_env, "TELEGRAM_BOT_TOKEN", ""))
+      |> String.trim()
+    end
 
   if bot_token != "" do
-    unless Regex.match?(~r/\A[0-9]+:[A-Za-z0-9_-]+\z/, bot_token) do
+    if not Regex.match?(~r/\A[0-9]+:[A-Za-z0-9_-]+\z/, bot_token) do
       raise "TELEGRAM_BOT_TOKEN must be a valid BotFather token"
     end
 
@@ -99,18 +104,34 @@ else
     |> System.get_env(Map.get(local_env, "BOT_OWNER", ""))
     |> String.trim()
 
-  cond do
-    Regex.match?(~r/\A[1-9][0-9]{0,18}\z/, bot_owner) ->
-      config :becerra, Becerra.Authorization, owner_telegram_id: String.to_integer(bot_owner)
+  owner_id =
+    cond do
+      Regex.match?(~r/\A[1-9][0-9]{0,18}\z/, bot_owner) ->
+        String.to_integer(bot_owner)
 
-    bot_token != "" ->
-      raise """
-      BOT_OWNER is required when TELEGRAM_BOT_TOKEN is set: it must be the numeric
-      Telegram user ID of the instance owner. Without it nobody could authorize users.
-      """
+      preview? and bot_owner == "" ->
+        1
 
-    true ->
-      :ok
+      preview? ->
+        raise "BOT_OWNER must be the numeric Telegram user ID"
+
+      bot_token != "" ->
+        raise "BOT_OWNER is required when TELEGRAM_BOT_TOKEN is set: use the owner's numeric Telegram user ID"
+
+      true ->
+        nil
+    end
+
+  if owner_id do
+    config :becerra, Becerra.Authorization, owner_telegram_id: owner_id
+  end
+
+  if preview? do
+    # Use the existing dev database and keep demo data strictly local.
+    config :becerra, :dev_seeds, true
+    config :becerra, BecerraWeb.Endpoint, http: [ip: {127, 0, 0, 1}]
+    config :becerra, Oban, queues: false, plugins: false
+    config :ueberauth_oidcc, :issuers, []
   end
 end
 

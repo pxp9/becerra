@@ -1,74 +1,51 @@
 <Layouts.app flash={@flash}>
-  <section class="mx-auto max-w-md space-y-6">
-    <div class="space-y-2 text-center">
-      <h1 class="text-2xl font-semibold">Create account</h1>
-      <p class="text-sm text-base-content/70">
-        Then link your Telegram account to manage your forum groups.
-      </p>
-    </div>
+  <Layouts.auth_panel
+    title="Create account"
+    description="Link Telegram after sign-up to manage your forum groups."
+    show_telegram={@show_telegram}
+  >
+    <:footer>
+      Already registered? <.link href={~p"/login"} class="ui-link">Sign in</.link>
+    </:footer>
 
-    <form action={~p"/signup"} method="post" class="card space-y-4 border border-base-300 p-6">
-      <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
-
-      <label class="form-control w-full">
-        <span class="label-text mb-1 text-sm font-medium">Name</span>
-        <input
+    <.form for={@form} id="signup-form" action={~p"/signup"} method="post" class="space-y-4">
+      <.input
+        field={@form[:name]}
+        type="text"
+        label="Name"
+        autocomplete="name"
+        maxlength="80"
+        required
+      />
+      <div class="space-y-1">
+        <.input
+          field={@form[:username]}
           type="text"
-          name="user[name]"
-          maxlength="80"
-          value={Ecto.Changeset.get_field(@changeset, :name)}
-          required
-          class="input input-bordered w-full"
-        />
-      </label>
-
-      <label class="form-control w-full">
-        <span class="label-text mb-1 text-sm font-medium">Username</span>
-        <input
-          type="text"
-          name="user[username]"
+          label="Username"
+          autocomplete="username"
           pattern="[a-z0-9_]{3,32}"
           autocapitalize="none"
           spellcheck="false"
-          value={Ecto.Changeset.get_field(@changeset, :username)}
+          aria-describedby="signup-username-hint"
           required
-          class="input input-bordered w-full"
         />
-        <span class="label-text-alt mt-1 text-base-content/60">
-          3–32 lowercase letters, digits, or underscores
-        </span>
-      </label>
-
-      <label class="form-control w-full">
-        <span class="label-text mb-1 text-sm font-medium">Password</span>
-        <input
+        <p id="signup-username-hint" class="ui-muted text-xs">
+          3–32 lowercase letters, digits, or underscores.
+        </p>
+      </div>
+      <div class="space-y-1">
+        <.input
+          field={@form[:password]}
           type="password"
-          name="user[password]"
+          label="Password"
           autocomplete="new-password"
           minlength="12"
+          aria-describedby="signup-password-hint"
           required
-          class="input input-bordered w-full"
         />
-        <span class="label-text-alt mt-1 text-base-content/60">At least 12 characters</span>
-      </label>
-
-      <ul :if={@changeset.action} class="list-disc space-y-1 pl-5 text-sm text-error">
-        <li :for={{field, {message, opts}} <- @changeset.errors}>
-          {Phoenix.Naming.humanize(field)} {translate_error({message, opts})}
-        </li>
-      </ul>
-
-      <button type="submit" class="btn btn-primary w-full">Create account</button>
-    </form>
-
-    <div class="divider text-xs text-base-content/60">or</div>
-
-    <a href={~p"/auth/telegram"} class="btn btn-outline w-full gap-2">
-      Continue with Telegram
-    </a>
-
-    <p class="text-center text-sm text-base-content/70">
-      Already registered? <.link navigate={~p"/login"} class="link link-primary">Sign in</.link>
-    </p>
-  </section>
+        <p id="signup-password-hint" class="ui-muted text-xs">At least 12 characters.</p>
+      </div>
+      <button type="submit" class="ui-button ui-button-primary w-full">Create account</button>
+    </.form>
+  </Layouts.auth_panel>
 </Layouts.app>

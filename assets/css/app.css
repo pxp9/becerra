@@ -3,6 +3,8 @@
 
 @import "tailwindcss" source(none);
 @import "phoenix-colocated/becerra/colocated.css";
+@import "./ui.css";
+@import "./dashboard.css";
 @source "../css";
 @source "../js";
 @source "../../lib/becerra_web";

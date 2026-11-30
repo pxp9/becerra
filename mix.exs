@@ -18,7 +18,7 @@ defmodule Becerra.MixProject do
         sort_by_msgid: :case_sensitive,
         fuzzy_threshold: 1.0
       ],
-      aliases: aliases(),
+      aliases: aliases(env),
       deps: deps(),
       compilers: [:phoenix_live_view] ++ Mix.compilers(),
       listeners: [Phoenix.CodeReloader]
@@ -106,10 +106,12 @@ defmodule Becerra.MixProject do
   #     $ mix setup
   #
   # See the documentation for `Mix` for more info on aliases.
-  defp aliases do
+  defp aliases(env) do
+    dev_seeds = if env == :dev, do: ["run priv/repo/seeds.exs"], else: []
+
     [
       setup: ["deps.get", "ecto.setup", "assets.setup", "assets.build"],
-      "ecto.setup": ["ecto.create", "ecto.migrate"],
+      "ecto.setup": ["ecto.create", "ecto.migrate"] ++ dev_seeds,
       "ecto.reset": ["ecto.drop", "ecto.setup"],
       test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"],
       "assets.setup": ["tailwind.install --if-missing", "esbuild.install --if-missing"],

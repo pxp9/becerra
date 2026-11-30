@@ -20,7 +20,19 @@ msgid "Attempting to reconnect"
 msgstr ""
 
 #, elixir-autogen, elixir-format
+msgid "Dark theme"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "Light theme"
+msgstr ""
+
+#, elixir-autogen, elixir-format
 msgid "Something went wrong!"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "System theme"
 msgstr ""
 
 #, elixir-autogen, elixir-format

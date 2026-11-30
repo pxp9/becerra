@@ -1,45 +1,31 @@
 <Layouts.app flash={@flash}>
-  <section class="mx-auto max-w-md space-y-6">
-    <div class="space-y-2 text-center">
-      <h1 class="text-2xl font-semibold">Sign in</h1>
-      <p class="text-sm text-base-content/70">Use your account, or continue with Telegram.</p>
-    </div>
+  <Layouts.auth_panel
+    title="Sign in"
+    description="Open your feed and forum workspace."
+    show_telegram={@show_telegram}
+  >
+    <:footer>
+      No account yet? <.link href={~p"/signup"} class="ui-link">Create one</.link>
+    </:footer>
 
-    <form action={~p"/login"} method="post" class="card space-y-4 border border-base-300 p-6">
-      <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
-      <label class="form-control w-full">
-        <span class="label-text mb-1 text-sm font-medium">Username</span>
-        <input
-          type="text"
-          name="session[username]"
-          autocomplete="username"
-          autocapitalize="none"
-          spellcheck="false"
-          required
-          class="input input-bordered w-full"
-        />
-      </label>
-      <label class="form-control w-full">
-        <span class="label-text mb-1 text-sm font-medium">Password</span>
-        <input
-          type="password"
-          name="session[password]"
-          autocomplete="current-password"
-          required
-          class="input input-bordered w-full"
-        />
-      </label>
-      <button type="submit" class="btn btn-primary w-full">Sign in</button>
-    </form>
-
-    <div class="divider text-xs text-base-content/60">or</div>
-
-    <a href={~p"/auth/telegram"} class="btn btn-outline w-full gap-2">
-      Continue with Telegram
-    </a>
-
-    <p class="text-center text-sm text-base-content/70">
-      No account yet? <.link navigate={~p"/signup"} class="link link-primary">Create one</.link>
-    </p>
-  </section>
+    <.form for={@form} id="login-form" action={~p"/login"} method="post" class="space-y-4">
+      <.input
+        field={@form[:username]}
+        type="text"
+        label="Username"
+        autocomplete="username"
+        autocapitalize="none"
+        spellcheck="false"
+        required
+      />
+      <.input
+        field={@form[:password]}
+        type="password"
+        label="Password"
+        autocomplete="current-password"
+        required
+      />
+      <button type="submit" class="ui-button ui-button-primary w-full">Sign in</button>
+    </.form>
+  </Layouts.auth_panel>
 </Layouts.app>

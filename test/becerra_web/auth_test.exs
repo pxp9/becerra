@@ -52,8 +52,8 @@ defmodule BecerraWeb.AuthTest do
     conn = sign_in(conn, "pepe", "twelve chars!")
     assert redirected_to(conn) == "/dashboard"
 
-    {:ok, _view, html} = live(conn, ~p"/dashboard")
-    assert html =~ "Signed in as Pepe"
+    {:ok, view, _html} = live(conn, ~p"/dashboard")
+    assert has_element?(view, "#dashboard-account-name", "Pepe")
   end
 
   test "wrong credentials are rejected", %{conn: conn} do
@@ -107,8 +107,8 @@ defmodule BecerraWeb.AuthTest do
     assert %{name: "Ada Lovelace", username: "ada", password_hash: nil} = user
 
     conn = build_conn() |> Plug.Test.init_test_session(%{"user_id" => user.id})
-    {:ok, _view, html} = live(conn, ~p"/dashboard")
-    assert html =~ "Signed in as Ada Lovelace"
+    {:ok, view, _html} = live(conn, ~p"/dashboard")
+    assert has_element?(view, "#dashboard-account-name", "Ada Lovelace")
   end
 
   test "Telegram OIDC refuses an unauthorized identity", %{conn: conn} do

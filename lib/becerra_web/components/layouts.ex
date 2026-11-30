@@ -31,26 +31,141 @@ defmodule BecerraWeb.Layouts do
     default: nil,
     doc: "the current [scope](https://phoenix.hexdocs.pm/scopes.html)"
 
+  attr :page, :atom, default: nil
+  attr :signed_in, :boolean, default: false
+  attr :dashboard_access, :boolean, default: false
   slot :inner_block, required: true
 
   def app(assigns) do
     ~H"""
-    <header class="navbar px-4 sm:px-6 lg:px-8">
-      <div class="flex-1">
-        <.link navigate={~p"/"} class="text-lg font-semibold">Becerra</.link>
-      </div>
-      <div class="flex-none">
-        <.theme_toggle />
-      </div>
-    </header>
+    <div class="ui-shell" id="app-shell">
+      <header class="ui-topbar">
+        <div class="ui-frame ui-topbar-inner">
+          <.link href={~p"/"} class="ui-brand">
+            <img src={~p"/images/becerra-logo.svg"} width="41" height="34" alt="" /> Becerra
+          </.link>
 
-    <main class="px-4 py-20 sm:px-6 lg:px-8">
-      <div class="mx-auto max-w-6xl space-y-4">
+          <nav :if={@signed_in} id="workspace-nav" class="ui-nav" aria-label="Workspace">
+            <.nav_icon
+              :if={@dashboard_access}
+              id="nav-dashboard"
+              icon="hero-squares-2x2"
+              label="Dashboard"
+              navigate={~p"/dashboard"}
+              active={@page == :dashboard}
+            />
+            <.nav_icon
+              id="nav-settings"
+              icon="hero-cog-6-tooth"
+              label="Settings"
+              navigate={~p"/settings"}
+              active={@page == :settings}
+            />
+            <.nav_icon
+              id="nav-bot-help"
+              icon="hero-question-mark-circle"
+              label="Bot commands"
+              href={~p"/settings#bot-commands"}
+            />
+            <.nav_icon
+              id="nav-sign-out"
+              icon="hero-arrow-right-start-on-rectangle"
+              label="Sign out"
+              href={~p"/logout"}
+              method="delete"
+            />
+          </nav>
+          <.theme_toggle />
+        </div>
+      </header>
+
+      <main class="ui-frame ui-main" id="main-content">
         {render_slot(@inner_block)}
-      </div>
-    </main>
+      </main>
+      <.flash_group flash={@flash} />
+    </div>
+    """
+  end
 
-    <.flash_group flash={@flash} />
+  attr :id, :string, required: true
+  attr :icon, :string, required: true
+  attr :label, :string, required: true
+  attr :active, :boolean, default: false
+  attr :rest, :global, include: ~w(href navigate method)
+
+  defp nav_icon(assigns) do
+    ~H"""
+    <.link
+      id={@id}
+      class="ui-nav-action"
+      title={@label}
+      aria-current={if(@active, do: "page")}
+      {@rest}
+    >
+      <.icon name={@icon} class="size-5" />
+      <span class="sr-only">{@label}</span>
+    </.link>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :eyebrow, :string, required: true
+  attr :title, :string, required: true
+  attr :description, :string, required: true
+  slot :inner_block
+
+  def page_heading(assigns) do
+    ~H"""
+    <header id={@id} class="ui-hero ui-page-heading">
+      <div>
+        <p class="ui-eyebrow">{@eyebrow}</p>
+        <h1 class="ui-display">{@title}</h1>
+        <p class="ui-hero-description">{@description}</p>
+      </div>
+      {render_slot(@inner_block)}
+    </header>
+    """
+  end
+
+  attr :title, :string, required: true
+  attr :description, :string, required: true
+  attr :show_telegram, :boolean, default: true
+  slot :inner_block, required: true
+  slot :footer, required: true
+
+  def auth_panel(assigns) do
+    ~H"""
+    <section class="ui-auth ui-card" aria-labelledby="auth-heading">
+      <aside class="ui-hero ui-auth-aside">
+        <div class="ui-auth-mark">
+          <img src={~p"/images/becerra-logo.svg"} width="144" height="120" alt="" />
+        </div>
+        <div>
+          <p class="ui-eyebrow">Telegram workspace</p>
+          <p class="ui-display">Becerra</p>
+          <p class="ui-hero-description">
+            Follow feeds and send updates to the right Telegram topics.
+          </p>
+        </div>
+      </aside>
+      <div class="ui-auth-content space-y-5">
+        <header class="space-y-1">
+          <h1 id="auth-heading" class="text-3xl font-bold tracking-tight">{@title}</h1>
+          <p class="ui-muted text-sm">{@description}</p>
+        </header>
+
+        {render_slot(@inner_block)}
+
+        <div :if={@show_telegram} class="space-y-3">
+          <p class="ui-divider">or</p>
+          <.link href={~p"/auth/telegram"} class="ui-button w-full">
+            <.icon name="hero-paper-airplane" class="size-4" /> Continue with Telegram
+          </.link>
+        </div>
+
+        <p class="ui-muted text-center text-sm">{render_slot(@footer)}</p>
+      </div>
+    </section>
     """
   end
 
@@ -106,35 +221,26 @@ defmodule BecerraWeb.Layouts do
   @doc """
   Provides dark vs light theme toggle based on themes defined in app.css.
 
-  See <head> in root.html.heex which applies the theme before page load.
+  The client-side theme module applies the stored or system preference.
   """
   def theme_toggle(assigns) do
     ~H"""
-    <div class="card relative flex flex-row items-center border-2 border-base-300 bg-base-300 rounded-full">
-      <div class="absolute w-1/3 h-full rounded-full border-1 border-base-200 bg-base-100 brightness-200 left-0 [[data-theme=light]_&]:left-1/3 [[data-theme=dark]_&]:left-2/3 [[data-theme-source=system]_&]:!left-0 transition-[left]" />
-
+    <div class="ui-theme" role="group" aria-label="Appearance">
       <button
-        class="flex p-2 cursor-pointer w-1/3"
+        :for={
+          {theme, label, icon} <- [
+            {"system", gettext("System theme"), "hero-computer-desktop"},
+            {"light", gettext("Light theme"), "hero-sun"},
+            {"dark", gettext("Dark theme"), "hero-moon"}
+          ]
+        }
+        type="button"
+        title={label}
+        aria-label={label}
         phx-click={JS.dispatch("phx:set-theme")}
-        data-phx-theme="system"
+        data-phx-theme={theme}
       >
-        <.icon name="hero-computer-desktop-micro" class="size-4 opacity-75 hover:opacity-100" />
-      </button>
-
-      <button
-        class="flex p-2 cursor-pointer w-1/3"
-        phx-click={JS.dispatch("phx:set-theme")}
-        data-phx-theme="light"
-      >
-        <.icon name="hero-sun-micro" class="size-4 opacity-75 hover:opacity-100" />
-      </button>
-
-      <button
-        class="flex p-2 cursor-pointer w-1/3"
-        phx-click={JS.dispatch("phx:set-theme")}
-        data-phx-theme="dark"
-      >
-        <.icon name="hero-moon-micro" class="size-4 opacity-75 hover:opacity-100" />
+        <.icon name={icon} class="size-4" />
       </button>
     </div>
     """

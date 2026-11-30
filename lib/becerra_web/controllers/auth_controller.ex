@@ -5,9 +5,16 @@ defmodule BecerraWeb.AuthController do
 
   alias Becerra.Accounts
   alias BecerraWeb.UserAuth
+  alias Phoenix.Component
+
+  def home(conn, _params), do: redirect(conn, to: ~p"/dashboard")
 
   def new_login(conn, _params) do
-    render(conn, :login, page_title: "Sign in")
+    render(conn, :login,
+      page_title: "Sign in",
+      form: Component.to_form(%{}, as: :session),
+      show_telegram: UserAuth.telegram_sign_in_available?()
+    )
   end
 
   def create_login(conn, %{"session" => %{"username" => username, "password" => password}}) do
@@ -30,10 +37,7 @@ defmodule BecerraWeb.AuthController do
   end
 
   def new_signup(conn, _params) do
-    render(conn, :signup,
-      page_title: "Create account",
-      changeset: Accounts.change_registration()
-    )
+    render_signup(conn, Accounts.change_registration())
   end
 
   def create_signup(conn, %{"user" => params}) do
@@ -45,18 +49,21 @@ defmodule BecerraWeb.AuthController do
         |> redirect(to: "/settings")
 
       {:error, changeset} ->
-        conn
-        |> put_status(:unprocessable_entity)
-        |> render(:signup,
-          page_title: "Create account",
-          changeset: changeset
-        )
+        conn |> put_status(:unprocessable_entity) |> render_signup(changeset)
     end
   end
 
   def create_signup(conn, _params), do: new_signup(conn, %{})
 
   def delete(conn, _params) do
-    conn |> UserAuth.log_out() |> redirect(to: "/")
+    conn |> UserAuth.log_out() |> redirect(to: ~p"/login")
+  end
+
+  defp render_signup(conn, changeset) do
+    render(conn, :signup,
+      page_title: "Create account",
+      form: Component.to_form(changeset),
+      show_telegram: UserAuth.telegram_sign_in_available?()
+    )
   end
 end

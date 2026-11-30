@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/becerra-logo.svg" alt="" width="240">
+  <img src="priv/static/images/becerra-logo.svg" alt="" width="240">
 </p>
 
 <h1 align="center">Becerra</h1>
@@ -32,6 +32,21 @@ Compose initializes the development cluster on first use and persists it in the
 local-only password `becerra`. That role is not a superuser; it has
 `CREATEDB` so Mix can create and reset its own dev and test databases. The
 `postgres` superuser is separate and is not used by Phoenix.
+
+### Local dashboard preview
+
+In `MIX_ENV=dev`, `mix ecto.setup` creates and migrates the database, then seeds
+the local account and a Telegram forum following the NYT Technology RSS feed.
+Sign in at [localhost:4000/login](http://localhost:4000/login)
+with username and password `pmarquez`. The account is linked to the numeric
+`BOT_OWNER` from the shell or `.env`, or to local fixture ID `1` if unset.
+No Telegram OAuth credentials or DNS setup are needed.
+
+The seed in `priv/repo/seeds.exs` uses the existing `becerra_dev` database.
+Run `mix run priv/repo/seeds.exs` to restore missing sample data and the demo
+login without running migrations. Normal app startup, test, and production do
+not run the seed. Dev binds to localhost and does not run the Telegram poller,
+OIDC discovery, or background job queues.
 
 PostgreSQL is exposed only on `127.0.0.1:5432`. If the port is taken, run
 `export PGPORT=55432` in the same shell before starting Compose and running Mix.
@@ -169,17 +184,13 @@ A shared feed is enabled separately for each dispatcher:
 
 ## Telegram bot
 
-1. Get one bot token from [@BotFather](https://t.me/BotFather). For development,
-   run `cp .env.example .env` (only if you don't already have a `.env`), then
-   set `TELEGRAM_BOT_TOKEN` and `BOT_OWNER` (your numeric Telegram user ID).
-   Phoenix refuses to start if the token is set without a valid owner, because
-   nobody could authorize users.
-2. With Compose PostgreSQL running, run `mix ecto.setup` to create and migrate
-   the local database, then start or restart Phoenix. If the database already
-   exists, `mix ecto.migrate` is enough. Define the token as a process environment
-   variable in production; production never reads `.env`. In development,
-   exported variables override Dotenvy values. Tests do not read `.env` and
-   never start the live poller.
+1. Get a bot token from [@BotFather](https://t.me/BotFather). Set
+   `TELEGRAM_BOT_TOKEN` and `BOT_OWNER` (your numeric Telegram user ID) in
+   the production process environment. Phoenix refuses to start with a bot
+   token but no valid owner.
+2. Deploy the app against a migrated database. Production never reads `.env`.
+   For local dashboard work, use the [local preview](#local-dashboard-preview)
+   instead of connecting to Telegram.
 3. Add the bot to a Telegram forum group as an administrator with **Manage
    Topics**. Run `/register` and then `/subscribe`; reply with the feed URL
    when asked. New entries go to General while the feed has no routing rules.

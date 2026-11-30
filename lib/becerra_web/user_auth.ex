@@ -23,6 +23,8 @@ defmodule BecerraWeb.UserAuth do
     end
   end
 
+  def telegram_sign_in_available?, do: not Application.get_env(:becerra, :dev_seeds, false)
+
   @doc "Any signed-in account; unlinked accounts still need /settings to link Telegram."
   def on_mount(:require_user, _params, session, socket) do
     with id when is_integer(id) <- session[@session_key],

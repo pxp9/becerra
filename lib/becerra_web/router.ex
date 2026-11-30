@@ -29,6 +29,7 @@ defmodule BecerraWeb.Router do
   scope "/", BecerraWeb do
     pipe_through :browser
 
+    get "/", AuthController, :home
     get "/login", AuthController, :new_login
     post "/login", AuthController, :create_login
     get "/signup", AuthController, :new_signup
@@ -42,7 +43,6 @@ defmodule BecerraWeb.Router do
     end
 
     live_session :authenticated, on_mount: {BecerraWeb.UserAuth, :require_authorized} do
-      live "/", HomeLive
       live "/dashboard", DashboardLive
     end
   end

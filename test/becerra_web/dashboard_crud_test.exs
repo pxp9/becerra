@@ -28,16 +28,30 @@ defmodule BecerraWeb.DashboardCrudTest do
   test "feeds and routing rules are managed end to end from the dashboard", ctx do
     {:ok, view, _html} = live(signed_in_conn(ctx.user), ~p"/dashboard")
 
+    assert has_element?(
+             view,
+             "#nav-dashboard[href='/dashboard'][aria-current='page']",
+             "Dashboard"
+           )
+
+    assert has_element?(view, "#dashboard-group-count", "1")
+    assert has_element?(view, "#dashboard-feed-count", "0")
+    assert has_element?(view, "#forum-#{ctx.dispatcher.id}")
+    assert has_element?(view, "#add-webhook-#{ctx.dispatcher.id}")
+    assert has_element?(view, "#issue-token-#{ctx.dispatcher.id}")
+    refute has_element?(view, "#dashboard-empty")
+
     view
-    |> form("form[phx-submit=add_feed]", %{"url" => "https://example.org/news.rss"})
+    |> form("#add-feed-#{ctx.dispatcher.id}", %{"url" => "https://example.org/news.rss"})
     |> render_submit()
 
     assert feed = Repo.get_by(Becerra.Feeds.Feed, url: "https://example.org/news.rss")
-    assert Dispatch.get_source(ctx.dispatcher, feed.id)
+    assert source = Dispatch.get_source(ctx.dispatcher, feed.id)
+    assert has_element?(view, "#dashboard-feed-count", "1")
 
     html =
       view
-      |> form("form[phx-submit=create_rule]", %{
+      |> form("#create-rule-#{source.id}", %{
         "feed_id" => feed.id,
         "topic_id" => ctx.topic.id,
         "match_kind" => "title_contains",
@@ -55,7 +69,7 @@ defmodule BecerraWeb.DashboardCrudTest do
     assert [] = Dispatch.route_topics(source, "Issue closed")
 
     view
-    |> form("form[phx-submit=update_rule]", %{
+    |> form("#update-rule-#{rule.id}", %{
       "rule_id" => rule.id,
       "topic_id" => ctx.topic.id,
       "match_kind" => "all",
@@ -75,6 +89,30 @@ defmodule BecerraWeb.DashboardCrudTest do
 
     assert Repo.aggregate(DispatcherFeed, :count) == 0
     refute feed.id in Feeds.pollable_feed_ids()
+  end
+
+  test "the integration forms still reveal and dismiss new credentials", ctx do
+    {:ok, view, _html} = live(signed_in_conn(ctx.user), ~p"/dashboard")
+
+    view
+    |> form("#add-webhook-#{ctx.dispatcher.id}", %{
+      "topic_id" => ctx.topic.id,
+      "url" => "https://example.org/hooks/releases"
+    })
+    |> render_submit()
+
+    assert has_element?(view, "#dashboard-webhook-count", "1")
+    assert has_element?(view, "#dashboard-new-secret pre")
+    view |> element("#dashboard-dismiss-secret") |> render_click()
+    refute has_element?(view, "#dashboard-new-secret")
+
+    view
+    |> form("#issue-token-#{ctx.dispatcher.id}", %{"name" => "release agent"})
+    |> render_submit()
+
+    assert has_element?(view, "#dashboard-new-secret pre")
+    view |> element("#dashboard-dismiss-secret") |> render_click()
+    refute has_element?(view, "#dashboard-new-secret")
   end
 
   test "an invalid filter is reported instead of being saved", ctx do
@@ -104,10 +142,11 @@ defmodule BecerraWeb.DashboardCrudTest do
 
     {:ok, _} = Accounts.link_telegram(outsider, 43)
 
-    {:ok, _view, html} = live(signed_in_conn(outsider), ~p"/dashboard")
+    {:ok, view, _html} = live(signed_in_conn(outsider), ~p"/dashboard")
 
-    refute html =~ ctx.topic.name
-    assert html =~ "No groups yet"
+    assert has_element?(view, "#dashboard-empty")
+    assert has_element?(view, "#dashboard-group-count", "0")
+    refute has_element?(view, "#forum-#{ctx.dispatcher.id}")
   end
 
   defp signed_in_conn(user) do

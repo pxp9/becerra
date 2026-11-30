@@ -1,0 +1,143 @@
+<Layouts.app
+  flash={@flash}
+  page={:settings}
+  signed_in
+  dashboard_access={@verification == :authorized}
+>
+  <Layouts.page_heading
+    id="settings-heading"
+    eyebrow="Your account"
+    title="Settings"
+    description="Manage your profile, password, and Telegram connection."
+  >
+    <div class="ui-identity">
+      <.icon name="hero-user-circle" class="size-7 shrink-0" />
+      <div class="min-w-0">
+        <p class="ui-identity-label">Signed in as</p>
+        <p class="truncate font-semibold">{@current_user.name}</p>
+        <p class="truncate text-xs opacity-75">{@current_user.username}</p>
+      </div>
+    </div>
+  </Layouts.page_heading>
+
+  <div class="grid gap-4 lg:grid-cols-2 lg:items-start">
+    <section class="ui-card space-y-4 p-5 sm:p-6" aria-labelledby="profile-heading">
+      <header class="ui-panel-heading">
+        <span class="ui-icon"><.icon name="hero-user" class="size-5" /></span>
+        <div>
+          <h2 id="profile-heading" class="font-bold">Profile</h2>
+          <p class="ui-muted text-sm">Change your display name and sign-in username.</p>
+        </div>
+      </header>
+      <.form for={@profile_form} id="profile-form" phx-submit="save_profile" class="space-y-4">
+        <.input
+          field={@profile_form[:name]}
+          type="text"
+          label="Name"
+          autocomplete="name"
+          maxlength="80"
+          required
+        />
+        <.input
+          field={@profile_form[:username]}
+          type="text"
+          label="Username"
+          autocomplete="username"
+          pattern="[a-z0-9_]{3,32}"
+          autocapitalize="none"
+          spellcheck="false"
+          required
+        />
+        <button type="submit" class="ui-button ui-button-primary">Save profile</button>
+      </.form>
+    </section>
+
+    <div class="grid gap-4">
+      <section
+        id="telegram-settings"
+        class="ui-card space-y-4 p-5 sm:p-6"
+        aria-labelledby="telegram-heading"
+      >
+        <header class="ui-panel-heading">
+          <span class="ui-icon"><.icon name="hero-paper-airplane" class="size-5" /></span>
+          <div>
+            <h2 id="telegram-heading" class="font-bold">Telegram</h2>
+            <p class="ui-muted text-sm">Your forum access follows this connection.</p>
+          </div>
+        </header>
+
+        <%= case @verification do %>
+          <% :unlinked -> %>
+            <div id="telegram-unlinked" class="ui-inset space-y-2 p-3 text-sm">
+              <p class="font-semibold">Link Telegram to open the dashboard</p>
+              <%= if @show_telegram do %>
+                <p class="ui-muted">The bot owner must authorize your Telegram account.</p>
+                <.link href={~p"/auth/telegram?link=1"} class="ui-button ui-button-primary">Link Telegram</.link>
+              <% else %>
+                <p class="ui-muted">Telegram sign-in is disabled in local development.</p>
+              <% end %>
+            </div>
+          <% :unauthorized -> %>
+            <p id="telegram-unauthorized" class="ui-inset ui-danger p-3 text-sm">
+              This Telegram account is no longer authorized. Ask the bot owner to authorize it again.
+            </p>
+          <% :authorized -> %>
+            <p id="telegram-linked" class="ui-inset flex flex-wrap items-center gap-2 p-3 text-sm">
+              <.icon name="hero-check-circle" class="size-5 ui-accent" />
+              <span class="font-semibold">Telegram linked</span>
+              <span class="ui-muted font-mono text-xs">#{@current_user.telegram_user_id}</span>
+            </p>
+        <% end %>
+      </section>
+
+      <section class="ui-card space-y-4 p-5 sm:p-6" aria-labelledby="password-heading">
+        <header class="ui-panel-heading">
+          <span class="ui-icon"><.icon name="hero-lock-closed" class="size-5" /></span>
+          <div>
+            <h2 id="password-heading" class="font-bold">Password</h2>
+            <p class="ui-muted text-sm">Use at least 12 characters.</p>
+          </div>
+        </header>
+        <.form
+          for={@password_form}
+          id="password-form"
+          phx-submit="change_password"
+          class="space-y-4"
+        >
+          <.input
+            field={@password_form[:password]}
+            id="settings-new-password"
+            type="password"
+            label="New password"
+            autocomplete="new-password"
+            minlength="12"
+            required
+          />
+          <button type="submit" class="ui-button">Update password</button>
+        </.form>
+      </section>
+    </div>
+  </div>
+
+  <section
+    id="bot-commands"
+    class="ui-card space-y-4 p-5 sm:p-6"
+    aria-labelledby="bot-commands-heading"
+  >
+    <header class="ui-panel-heading">
+      <span class="ui-icon"><.icon name="hero-command-line" class="size-5" /></span>
+      <div>
+        <h2 id="bot-commands-heading" class="font-bold">Bot commands</h2>
+        <p class="ui-muted text-sm">
+          Send these commands in Telegram. <code>/subscribe</code> also works in DM.
+        </p>
+      </div>
+    </header>
+    <ul class="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
+      <li class="ui-inset p-3"><code>/register</code> · <code>/groups</code></li>
+      <li class="ui-inset p-3"><code>/subscribe</code> · <code>/attach</code></li>
+      <li class="ui-inset p-3"><code>/new_topic</code> · <code>/bind</code></li>
+      <li class="ui-inset p-3"><code>/whoami</code> · <code>/help</code></li>
+    </ul>
+  </section>
+</Layouts.app>

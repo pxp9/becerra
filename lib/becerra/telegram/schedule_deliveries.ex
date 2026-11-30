@@ -3,11 +3,11 @@ defmodule Becerra.Telegram.ScheduleDeliveries do
 
   use Oban.Worker, queue: :telegram_schedules, max_attempts: 3
 
-  alias Becerra.Telegram.{Client, Deliveries, DeliverTopicEvent}
+  alias Becerra.Telegram.{Bot, Deliveries, DeliverTopicEvent}
 
   @impl Oban.Worker
   def perform(%Oban.Job{}) do
-    if Client.configured() do
+    if Bot.enabled?() do
       Deliveries.expire_sends()
       Enum.reduce_while(Deliveries.pending_ids(100), :ok, &enqueue/2)
     else

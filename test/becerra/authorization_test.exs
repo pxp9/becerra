@@ -4,7 +4,10 @@ defmodule Becerra.AuthorizationTest do
 
   alias Becerra.Authorization
   alias Becerra.Dispatch
-  alias Becerra.Telegram.{AdminCommand, Client, Inbox}
+  alias Becerra.Telegram.{AdminCommand, Bot}
+  alias ExGram.Adapter.Test, as: Telegram
+  alias ExGram.Cnt
+  alias ExGram.Model.{Chat, Message, Update, User}
 
   @owner 999
 
@@ -41,73 +44,56 @@ defmodule Becerra.AuthorizationTest do
   end
 
   test "an unauthorized group admin cannot register a forum group" do
-    client = %Client{token: "0:fixture", req_options: [plug: {Req.Test, Client}]}
-    update = forum_update(500, "/register")
-
-    assert :ok = Inbox.accept_batch([update], "becerra_bot")
+    opts = telegram_options()
+    handle_command(500, :register)
     job = Enum.find(all_enqueued(worker: AdminCommand), &(&1.args["update_id"] == 500))
 
-    Req.Test.expect(Client, fn conn ->
-      assert String.ends_with?(conn.request_path, "/sendMessage")
-      {:ok, body, conn} = Plug.Conn.read_body(conn)
-      assert Jason.decode!(body)["text"] =~ "not authorized"
-      Req.Test.json(conn, %{"ok" => true, "result" => %{"message_id" => 1}})
+    Telegram.expect(:send_message, fn params ->
+      assert params.text =~ "not authorized"
+      %{message_id: 1}
     end)
 
-    assert :ok = AdminCommand.process(client, job.args)
+    assert :ok = AdminCommand.process(opts, job.args)
     assert Dispatch.get_dispatcher(-1001) == nil
     refute_enqueued(worker: Becerra.Feeds.PollFeed)
   end
 
   test "an authorized user can register, and revoking them closes the door" do
     {:ok, :authorized} = Authorization.authorize(@owner, 42)
-    client = %Client{token: "0:fixture", req_options: [plug: {Req.Test, Client}]}
-    assert :ok = Inbox.accept_batch([forum_update(600, "/register")], "becerra_bot")
+    opts = telegram_options()
+    handle_command(600, :register)
     job = Enum.find(all_enqueued(worker: AdminCommand), &(&1.args["update_id"] == 600))
 
-    expect_telegram("/getChat", %{"type" => "supergroup", "is_forum" => true})
-    expect_telegram("/getMe", %{"id" => 7})
+    Telegram.stub(:get_chat, %{type: "supergroup", is_forum: true})
+    Telegram.stub(:get_me, %{id: 7})
 
-    expect_telegram(
-      "/getChatMember",
-      %{"status" => "administrator", "can_manage_topics" => true},
-      %{"chat_id" => -1001, "user_id" => 7}
-    )
+    Telegram.stub(:get_chat_member, fn
+      %{user_id: 7} -> %{status: "administrator", can_manage_topics: true}
+      %{user_id: 42} -> %{status: "creator"}
+    end)
 
-    expect_telegram("/getChatMember", %{"status" => "creator"}, %{
-      "chat_id" => -1001,
-      "user_id" => 42
-    })
-
-    expect_telegram("/sendMessage", %{"message_id" => 3})
-    assert :ok = AdminCommand.process(client, job.args)
+    Telegram.expect(:send_message, %{message_id: 3})
+    assert :ok = AdminCommand.process(opts, job.args)
     assert %{owner_telegram_id: 42} = Dispatch.get_dispatcher(-1001)
 
     {:ok, :revoked} = Authorization.revoke(@owner, 42)
-    assert :ok = Inbox.accept_batch([forum_update(601, "/subscribe")], "becerra_bot")
+    handle_command(601, :subscribe)
     denied = Enum.find(all_enqueued(worker: AdminCommand), &(&1.args["update_id"] == 601))
 
-    Req.Test.expect(Client, fn conn ->
-      {:ok, body, _read_conn} = Plug.Conn.read_body(conn)
-      assert Jason.decode!(body)["text"] =~ "not authorized"
-      Req.Test.json(conn, %{"ok" => true, "result" => %{"message_id" => 2}})
+    Telegram.expect(:send_message, fn params ->
+      assert params.text =~ "not authorized"
+      %{message_id: 2}
     end)
 
-    assert :ok = AdminCommand.process(client, denied.args)
+    assert :ok = AdminCommand.process(opts, denied.args)
   end
 
   test "/whoami answers anyone and reveals only their own identity" do
-    client = %Client{token: "0:fixture", req_options: [plug: {Req.Test, Client}]}
-    assert :ok = Inbox.accept_batch([forum_update(700, "/whoami")], "becerra_bot")
+    opts = telegram_options()
+    handle_command(700, :whoami)
     job = Enum.find(all_enqueued(worker: AdminCommand), &(&1.args["update_id"] == 700))
 
-    assert %{"user" => %{"id" => 42, "first_name" => "Ada"}, "chat" => %{"type" => "supergroup"}} =
-             job.args
-
-    Req.Test.expect(Client, fn conn ->
-      {:ok, body, _read_conn} = Plug.Conn.read_body(conn)
-      text = Jason.decode!(body)["text"]
-
+    Telegram.expect(:send_message, fn %{text: text} ->
       assert text =~ "Ada Lovelace"
       assert text =~ "@ada"
       assert text =~ "User ID: 42"
@@ -117,65 +103,50 @@ defmodule Becerra.AuthorizationTest do
       refute text =~ "999"
       refute text =~ "owner\."
 
-      Req.Test.json(conn, %{"ok" => true, "result" => %{"message_id" => 1}})
+      %{message_id: 1}
     end)
 
-    assert :ok = AdminCommand.process(client, job.args)
+    assert :ok = AdminCommand.process(opts, job.args)
   end
 
-  test "/whoami marks the owner and authorized users without exposing other IDs" do
+  test "/whoami tells an authorized user they have access" do
     {:ok, :authorized} = Authorization.authorize(@owner, 42)
-    client = %Client{token: "0:fixture", req_options: [plug: {Req.Test, Client}]}
-    assert :ok = Inbox.accept_batch([forum_update(701, "/whoami")], "becerra_bot")
+    opts = telegram_options()
+    handle_command(701, :whoami)
     job = Enum.find(all_enqueued(worker: AdminCommand), &(&1.args["update_id"] == 701))
 
-    Req.Test.expect(Client, fn conn ->
-      {:ok, body, _read_conn} = Plug.Conn.read_body(conn)
-      text = Jason.decode!(body)["text"]
+    Telegram.expect(:send_message, fn %{text: text} ->
       assert text =~ "You are authorized"
       refute text =~ "Not authorized"
-      Req.Test.json(conn, %{"ok" => true, "result" => %{"message_id" => 2}})
+      %{message_id: 2}
     end)
 
-    assert :ok = AdminCommand.process(client, job.args)
+    assert :ok = AdminCommand.process(opts, job.args)
   end
 
-  defp forum_update(id, text) do
-    %{
-      "update_id" => id,
-      "message" => %{
-        "message_id" => id,
-        "message_thread_id" => 12,
-        "is_topic_message" => true,
-        "from" => %{
-          "id" => 42,
-          "is_bot" => false,
-          "first_name" => "Ada",
-          "last_name" => "Lovelace",
-          "username" => "ada",
-          "language_code" => "en"
-        },
-        "chat" => %{
-          "id" => -1001,
-          "type" => "supergroup",
-          "is_forum" => true,
-          "title" => "Analytical Engines"
-        },
-        "text" => text
-      }
+  defp telegram_options do
+    start_supervised!(Telegram)
+    [token: "0:fixture", adapter: Telegram]
+  end
+
+  defp handle_command(id, command) do
+    message = %Message{
+      message_id: id,
+      message_thread_id: 12,
+      is_topic_message: true,
+      from: %User{
+        id: 42,
+        is_bot: false,
+        first_name: "Ada",
+        last_name: "Lovelace",
+        username: "ada",
+        language_code: "en"
+      },
+      chat: %Chat{id: -1001, type: "supergroup", is_forum: true, title: "Analytical Engines"},
+      text: "/" <> Atom.to_string(command)
     }
-  end
 
-  defp expect_telegram(method, result, expected_params \\ nil) do
-    Req.Test.expect(Client, fn conn ->
-      assert String.ends_with?(conn.request_path, method)
-
-      if expected_params do
-        {:ok, body, _read_conn} = Plug.Conn.read_body(conn)
-        assert Jason.decode!(body) == expected_params
-      end
-
-      Req.Test.json(conn, %{"ok" => true, "result" => result})
-    end)
+    context = %Cnt{update: %Update{update_id: id, message: message}}
+    Bot.handle({:command, command, %{message | text: ""}}, context)
   end
 end

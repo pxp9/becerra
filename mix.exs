@@ -90,6 +90,7 @@ defmodule Becerra.MixProject do
       {:ueberauth, "~> 0.10"},
       {:ueberauth_oidcc, "~> 0.5"},
       {:req, "~> 0.5"},
+      {:ex_gram, "~> 0.72.0"},
       {:feed_reader, "~> 0.5.0"},
       {:oban, "~> 2.24"},
 

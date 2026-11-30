@@ -94,7 +94,7 @@ else
       raise "TELEGRAM_BOT_TOKEN must be a valid BotFather token"
     end
 
-    config :becerra, Becerra.Telegram.Client, token: bot_token
+    config :ex_gram, :token, bot_token
   end
 
   # The owner is dashboard authorization, not bot transport: configure it even when

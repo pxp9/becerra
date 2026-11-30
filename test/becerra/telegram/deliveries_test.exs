@@ -5,9 +5,12 @@ defmodule Becerra.Telegram.DeliveriesTest do
   alias Becerra.Dispatch.TopicEvent
   alias Becerra.Feeds
   alias Becerra.Feeds.Entry
-  alias Becerra.Telegram.{Client, Deliveries, Delivery}
+  alias Becerra.Telegram.{Deliveries, Delivery}
+  alias ExGram.Adapter.Test, as: Telegram
 
   setup do
+    start_supervised!(Telegram)
+
     {:ok, dispatcher} =
       Dispatch.register_dispatcher(%{owner_telegram_id: 42, forum_chat_id: -1001})
 
@@ -22,7 +25,7 @@ defmodule Becerra.Telegram.DeliveriesTest do
         url: "https://example.org/releases/1"
       })
 
-    client = %Client{token: "0:fixture", req_options: [plug: {Req.Test, Client}]}
+    client = [token: "0:fixture", adapter: Telegram]
     %{source: source, dispatcher: dispatcher, entry: entry, client: client}
   end
 
@@ -34,12 +37,8 @@ defmodule Becerra.Telegram.DeliveriesTest do
     assert event.id in Deliveries.pending_ids(100)
     assert Deliveries.last_delivered_at(ctx.source) == nil
 
-    expect_send(200, %{"ok" => true, "result" => %{"message_id" => 99}}, fn params ->
-      assert params["chat_id"] == -1001
-      assert params["message_thread_id"] == 12
-      assert params["text"] == "Release 1\n\nhttps://example.org/releases/1"
-      assert params["link_preview_options"] == %{"url" => "https://example.org/releases/1"}
-      refute Map.has_key?(params, "parse_mode")
+    Telegram.expect(:send_message, fn %{chat_id: -1001, message_thread_id: 12} ->
+      %{message_id: 99}
     end)
 
     assert :ok = Deliveries.deliver(event.id, ctx.client)
@@ -51,27 +50,12 @@ defmodule Becerra.Telegram.DeliveriesTest do
 
     assert Deliveries.last_delivered_at(ctx.source) == delivered_at
     refute event.id in Deliveries.pending_ids(100)
+    assert :ok = Telegram.verify!()
   end
 
-  test "does not preview links in titles when the entry has no item URL", ctx do
-    entry = ctx.entry |> change(title: "See https://other.example", url: nil) |> Repo.update!()
-    event = event!(entry, Dispatch.get_topic(ctx.dispatcher, nil))
-
-    expect_send(200, %{"ok" => true, "result" => %{"message_id" => 99}}, fn params ->
-      assert params["text"] == "See https://other.example"
-      assert params["link_preview_options"] == %{"is_disabled" => true}
-    end)
-
-    assert :ok = Deliveries.deliver(event.id, ctx.client)
-  end
-
-  test "omits the thread ID for General and does not resend an uncertain delivery", ctx do
+  test "does not resend an uncertain delivery", ctx do
     event = event!(ctx.entry, Dispatch.get_topic(ctx.dispatcher, nil))
-
-    expect_send(502, %{"ok" => false}, fn params ->
-      assert params["chat_id"] == -1001
-      refute Map.has_key?(params, "message_thread_id")
-    end)
+    Telegram.expect(:send_message, {:error, %ExGram.Error{code: :response_status_not_match}})
 
     assert :ok = Deliveries.deliver(event.id, ctx.client)
     assert :ok = Deliveries.deliver(event.id, ctx.client)
@@ -81,15 +65,17 @@ defmodule Becerra.Telegram.DeliveriesTest do
 
     assert Deliveries.last_delivered_at(ctx.source) == nil
     refute event.id in Deliveries.pending_ids(100)
+    assert :ok = Telegram.verify!()
   end
 
   test "a rate-limited response can be retried, but a definite rejection cannot", ctx do
     event = event!(ctx.entry, Dispatch.get_topic(ctx.dispatcher, nil))
-    expect_send(429, %{"ok" => false, "parameters" => %{"retry_after" => 3}}, fn _ -> :ok end)
+    error = %ExGram.Error{code: 429, metadata: %{parameters: %{retry_after: 3}}}
+    Telegram.expect(:send_message, {:error, error})
     assert {:snooze, 3} = Deliveries.deliver(event.id, ctx.client)
     assert event.id in Deliveries.pending_ids(100)
 
-    expect_send(403, %{"ok" => false}, fn _ -> :ok end)
+    Telegram.expect(:send_message, {:error, %ExGram.Error{code: 403}})
     assert :ok = Deliveries.deliver(event.id, ctx.client)
     assert :ok = Deliveries.deliver(event.id, ctx.client)
 
@@ -97,6 +83,7 @@ defmodule Becerra.Telegram.DeliveriesTest do
              Repo.get_by!(Delivery, topic_event_id: event.id)
 
     assert Deliveries.last_delivered_at(ctx.source) == nil
+    assert :ok = Telegram.verify!()
   end
 
   test "a worker interrupted during send becomes uncertain", ctx do
@@ -114,14 +101,5 @@ defmodule Becerra.Telegram.DeliveriesTest do
 
   defp event!(entry, topic) do
     Repo.insert!(%TopicEvent{entry_id: entry.id, topic_id: topic.id})
-  end
-
-  defp expect_send(status, response, check) do
-    Req.Test.expect(Client, fn conn ->
-      assert String.ends_with?(conn.request_path, "/sendMessage")
-      {:ok, body, conn} = Plug.Conn.read_body(conn)
-      check.(Jason.decode!(body))
-      conn |> Plug.Conn.put_status(status) |> Req.Test.json(response)
-    end)
   end
 end

@@ -26,6 +26,11 @@ if config_env() != :test do
     ]
 end
 
+config :ex_gram,
+  adapter: ExGram.Adapter.Req,
+  json_engine: Jason,
+  polling: [allowed_updates: ["message"], delete_webhook: true]
+
 config :becerra,
   ecto_repos: [Becerra.Repo],
   generators: [timestamp_type: :utc_datetime]

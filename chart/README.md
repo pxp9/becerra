@@ -43,10 +43,11 @@ false`; turn it on only where no shared ingress exists.
 - Migrations run as an init container (`Becerra.Release.migrate()`); disable with
   `migrations.enabled=false` and run them yourself if you prefer.
 - Probes use `/livez` (no dependencies) and `/readyz` (database `SELECT 1`).
-- Keep `replicaCount: 1`: Oban scheduling and the Telegram long poller assume a
-  single leader. Scale out only after adding Oban peer/leader configuration.
-- The Telegram bot uses outbound long polling, so no inbound bot webhook is
-  needed; only the dashboard/API/MCP need ingress.
+- Keep `replicaCount: 1`: ExGram starts one long poller per application instance,
+  so multiple replicas would compete for updates from the same bot.
+- The Telegram bot uses outbound long polling and removes any existing bot webhook
+  on startup. ExGram keeps its polling offset in memory; queued Oban jobs survive
+  restarts, but unqueued Telegram updates may be skipped on startup.
 
 ## Database
 

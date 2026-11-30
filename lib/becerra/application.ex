@@ -5,7 +5,7 @@ defmodule Becerra.Application do
 
   use Application
 
-  alias Becerra.Telegram.{Client, Poller}
+  alias Becerra.Telegram.Bot
 
   @impl true
   def start(_type, _args) do
@@ -25,7 +25,10 @@ defmodule Becerra.Application do
   end
 
   defp telegram_children do
-    if Client.configured(), do: [Poller], else: []
+    case ExGram.Token.fetch() do
+      nil -> []
+      token -> [ExGram, {Bot, method: :polling, token: token, handler_mode: :sync}]
+    end
   end
 
   # Tell Phoenix to update the endpoint configuration

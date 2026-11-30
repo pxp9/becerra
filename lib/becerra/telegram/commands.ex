@@ -7,18 +7,25 @@ defmodule Becerra.Telegram.Commands do
   alias Becerra.Dispatch
   alias Becerra.Dispatch.NotificationDispatcher
   alias Becerra.Feeds
-  alias Becerra.Telegram.Client
+
+  alias ExGram.Model.{
+    BotFullInfo,
+    ChatFullInfo,
+    ChatMemberAdministrator,
+    ChatMemberOwner,
+    ForumTopic
+  }
 
   @max_id 9_223_372_036_854_775_807
 
-  def execute(%Client{} = client, command) do
+  def execute(client, command) do
     case result(client, command) do
       {:ok, text} -> text
       {:error, reason} -> error_message(reason)
     end
   end
 
-  def result(%Client{} = client, command), do: run(client, command)
+  def result(client, command), do: run(client, command)
 
   def feed_label(url) do
     %{URI.parse(url) | query: nil, fragment: nil}
@@ -343,17 +350,17 @@ defmodule Becerra.Telegram.Commands do
   end
 
   defp check_forum(client, chat_id) do
-    case Client.call(client, "getChat", %{chat_id: chat_id}) do
-      {:ok, %{"type" => "supergroup", "is_forum" => true}} -> :ok
+    case ExGram.get_chat(chat_id, client) do
+      {:ok, %ChatFullInfo{type: "supergroup", is_forum: true}} -> :ok
       {:ok, _chat} -> {:error, :not_a_forum}
       error -> error
     end
   end
 
   defp check_bot_permissions(client, chat_id) do
-    with {:ok, %{"id" => bot_id}} <- Client.call(client, "getMe"),
-         {:ok, %{"status" => "administrator", "can_manage_topics" => true}} <-
-           Client.call(client, "getChatMember", %{chat_id: chat_id, user_id: bot_id}) do
+    with {:ok, %BotFullInfo{id: bot_id}} when is_integer(bot_id) <- ExGram.get_me(client),
+         {:ok, %ChatMemberAdministrator{can_manage_topics: true}} <-
+           ExGram.get_chat_member(chat_id, bot_id, client) do
       :ok
     else
       {:ok, _member} -> {:error, :bot_permissions}
@@ -362,16 +369,17 @@ defmodule Becerra.Telegram.Commands do
   end
 
   defp check_admin(client, chat_id, actor) do
-    case Client.call(client, "getChatMember", %{chat_id: chat_id, user_id: actor}) do
-      {:ok, %{"status" => status}} when status in ["creator", "administrator"] -> :ok
+    case ExGram.get_chat_member(chat_id, actor, client) do
+      {:ok, %ChatMemberOwner{}} -> :ok
+      {:ok, %ChatMemberAdministrator{}} -> :ok
       {:ok, _member} -> {:error, :not_admin}
       error -> error
     end
   end
 
   defp create_forum_topic(client, chat_id, name) do
-    case Client.call(client, "createForumTopic", %{chat_id: chat_id, name: name}) do
-      {:ok, %{"message_thread_id" => id}} when is_integer(id) and id > 1 -> {:ok, id}
+    case ExGram.create_forum_topic(chat_id, name, client) do
+      {:ok, %ForumTopic{message_thread_id: id}} when is_integer(id) and id > 1 -> {:ok, id}
       {:ok, _topic} -> {:error, :telegram_unknown_response}
       error -> error
     end

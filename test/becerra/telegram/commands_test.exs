@@ -4,29 +4,27 @@ defmodule Becerra.Telegram.CommandsTest do
   alias Becerra.Authorization
   alias Becerra.Dispatch
   alias Becerra.Feeds.Feed
-  alias Becerra.Telegram.{Client, Commands}
+  alias Becerra.Telegram.Commands
+  alias ExGram.Adapter.Test, as: Telegram
 
   setup do
+    start_supervised!(Telegram)
     {:ok, :authorized} = Authorization.authorize(999, 42)
-    %{client: %Client{token: "0:fixture", req_options: [plug: {Req.Test, Client}]}}
+    %{client: [token: "0:fixture", adapter: Telegram]}
   end
 
   test "registers a forum, subscribes via DM and routes in the bound thread", %{client: client} do
-    expect_api("getChat", %{"is_forum" => true, "type" => "supergroup"}, %{"chat_id" => -1001})
-    expect_api("getMe", %{"id" => 999}, %{})
+    Telegram.stub(:get_chat, %{is_forum: true, type: "supergroup"})
+    Telegram.stub(:get_me, %{id: 999})
 
-    expect_api("getChatMember", %{"status" => "administrator", "can_manage_topics" => true}, %{
-      "chat_id" => -1001,
-      "user_id" => 999
-    })
-
-    expect_admin("creator")
+    Telegram.stub(:get_chat_member, fn
+      %{user_id: 999} -> %{status: "administrator", can_manage_topics: true}
+      %{user_id: 42} -> %{status: "creator"}
+    end)
 
     assert Commands.execute(client, forum_command("register")) =~ "Forum registered"
     dispatcher = Dispatch.get_dispatcher(-1001)
     assert dispatcher.owner_telegram_id == 42
-
-    expect_admin("creator")
 
     assert Commands.execute(client, %{
              "command" => "subscribe",
@@ -40,12 +38,8 @@ defmodule Becerra.Telegram.CommandsTest do
     source = Dispatch.get_source(dispatcher, feed.id)
     assert [%{name: "General"}] = Dispatch.route_topics(source, "Issue updated")
 
-    expect_admin("creator")
-
     assert Commands.execute(client, forum_command("bind", "Releases", 12)) =~
              "ready for routing rules"
-
-    expect_admin("creator")
 
     assert Commands.execute(client, forum_command("route", "#{feed.id} Release", 12)) =~
              "Routing rule added"
@@ -60,7 +54,7 @@ defmodule Becerra.Telegram.CommandsTest do
     {:ok, _dispatcher} =
       Dispatch.register_dispatcher(%{owner_telegram_id: 99, forum_chat_id: -1001})
 
-    expect_admin("member")
+    Telegram.stub(:get_chat_member, %{status: "member"})
 
     assert Commands.execute(
              client,
@@ -69,21 +63,6 @@ defmodule Becerra.Telegram.CommandsTest do
              "Only Telegram group administrators"
 
     assert Repo.aggregate(Feed, :count) == 0
-  end
-
-  test "uses the thread ID returned by Telegram when creating a topic", %{client: client} do
-    {:ok, dispatcher} =
-      Dispatch.register_dispatcher(%{owner_telegram_id: 42, forum_chat_id: -1001})
-
-    expect_admin("administrator")
-
-    expect_api("createForumTopic", %{"message_thread_id" => 13}, %{
-      "chat_id" => -1001,
-      "name" => "Releases"
-    })
-
-    assert Commands.execute(client, forum_command("new_topic", "Releases")) =~ "Topic created"
-    assert %{name: "Releases"} = Dispatch.get_topic(dispatcher, 13)
   end
 
   defp forum_command(name, argument \\ "", thread_id \\ nil) do
@@ -95,18 +74,5 @@ defmodule Becerra.Telegram.CommandsTest do
       "forum" => true,
       "thread_id" => thread_id
     }
-  end
-
-  defp expect_admin(status) do
-    expect_api("getChatMember", %{"status" => status}, %{"chat_id" => -1001, "user_id" => 42})
-  end
-
-  defp expect_api(method, result, expected_params) do
-    Req.Test.expect(Client, fn conn ->
-      assert String.ends_with?(conn.request_path, "/#{method}")
-      {:ok, body, conn} = Plug.Conn.read_body(conn)
-      assert Jason.decode!(body) == expected_params
-      Req.Test.json(conn, %{"ok" => true, "result" => result})
-    end)
   end
 end

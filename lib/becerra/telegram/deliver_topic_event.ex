@@ -11,14 +11,11 @@ defmodule Becerra.Telegram.DeliverTopicEvent do
       keys: [:topic_event_id]
     ]
 
-  alias Becerra.Telegram.{Client, Deliveries}
+  alias Becerra.Telegram.{Bot, Deliveries}
 
   @impl Oban.Worker
   def perform(%Oban.Job{args: %{"topic_event_id" => id}}) do
-    case Client.configured() do
-      nil -> :ok
-      client -> Deliveries.deliver(id, client)
-    end
+    if Bot.enabled?(), do: Deliveries.deliver(id, Bot.api_options()), else: :ok
   end
 
   @impl Oban.Worker

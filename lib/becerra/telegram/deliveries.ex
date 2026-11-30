@@ -7,7 +7,8 @@ defmodule Becerra.Telegram.Deliveries do
 
   alias Becerra.Dispatch.{DispatcherFeed, TopicEvent}
   alias Becerra.Repo
-  alias Becerra.Telegram.{Client, Delivery}
+  alias Becerra.Telegram.{Bot, Delivery}
+  alias ExGram.Model.Message
 
   def pending_ids(limit) do
     Repo.all(
@@ -46,11 +47,11 @@ defmodule Becerra.Telegram.Deliveries do
     )
   end
 
-  def deliver(event_id, %Client{} = client) do
+  def deliver(event_id, client) do
     with %TopicEvent{} = event <- Repo.get(TopicEvent, event_id),
          %Delivery{id: delivery_id} <- claim(event_id) do
       event = Repo.preload(event, [:entry, topic: :dispatcher])
-      finish(delivery_id, Client.call(client, "sendMessage", message(event)))
+      finish(delivery_id, send_message(event, client))
     else
       nil -> :ok
     end
@@ -76,7 +77,7 @@ defmodule Becerra.Telegram.Deliveries do
     List.first(claims)
   end
 
-  defp message(%TopicEvent{entry: entry, topic: topic}) do
+  defp send_message(%TopicEvent{entry: entry, topic: topic}, client) do
     title = String.trim(entry.title || "")
 
     title =
@@ -87,15 +88,11 @@ defmodule Becerra.Telegram.Deliveries do
 
     preview_url = if url == entry.url, do: url
 
-    Client.message_params(
-      topic.dispatcher.forum_chat_id,
-      topic.telegram_thread_id,
-      text,
-      preview_url
-    )
+    opts = client ++ Bot.message_options(topic.telegram_thread_id, preview_url)
+    ExGram.send_message(topic.dispatcher.forum_chat_id, text, opts)
   end
 
-  defp finish(id, {:ok, %{"message_id" => message_id}})
+  defp finish(id, {:ok, %Message{message_id: message_id}})
        when is_integer(message_id) and message_id > 0 do
     complete(id,
       state: :delivered,
@@ -105,12 +102,19 @@ defmodule Becerra.Telegram.Deliveries do
     )
   end
 
-  defp finish(id, {:error, {:telegram_retry_after, seconds}}) do
+  defp finish(id, {:error, %ExGram.Error{code: 429, metadata: metadata}}) do
+    delay =
+      case metadata do
+        %{parameters: %{retry_after: seconds}} when is_integer(seconds) and seconds > 0 -> seconds
+        _ -> 30
+      end
+
     :ok = complete(id, state: :pending, error_reason: "rate_limited")
-    {:snooze, seconds}
+    {:snooze, delay}
   end
 
-  defp finish(id, {:error, {:telegram_rejected, status}}) do
+  defp finish(id, {:error, %ExGram.Error{code: status}})
+       when is_integer(status) and status in 400..499 do
     complete(id, state: :failed, error_reason: "telegram_http_#{status}")
   end
 

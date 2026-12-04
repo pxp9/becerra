@@ -91,7 +91,7 @@ defmodule Becerra.MixProject do
       {:ueberauth_oidcc, "~> 0.5"},
       {:req, "~> 0.5"},
       {:ex_gram, "~> 0.72.0"},
-      {:feed_reader, "~> 0.5.0"},
+      {:feed_reader, "~> 0.6.0"},
       {:oban, "~> 2.24"},
 
       ## Linters

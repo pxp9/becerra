@@ -6,15 +6,20 @@ defmodule BecerraWeb.DashboardCrudTest do
   alias Becerra.Accounts
   alias Becerra.Authorization
   alias Becerra.Dispatch
-  alias Becerra.Dispatch.{DispatcherFeed, RoutingRule, Topic}
+  alias Becerra.Dispatch.{NotificationDispatcher, RoutingRule}
   alias Becerra.Feeds
+  alias Becerra.Feeds.Feed
   alias Becerra.Repo
 
   setup do
     {:ok, :authorized} = Authorization.authorize(999, 42)
 
     {:ok, dispatcher} =
-      Dispatch.register_dispatcher(%{owner_telegram_id: 42, forum_chat_id: -1001})
+      Dispatch.register_dispatcher(%{
+        owner_telegram_id: 42,
+        forum_chat_id: -1001,
+        title: "Release team"
+      })
 
     {:ok, topic} =
       Dispatch.register_topic(dispatcher, %{name: "Releases", telegram_thread_id: 12})
@@ -25,35 +30,96 @@ defmodule BecerraWeb.DashboardCrudTest do
     %{dispatcher: dispatcher, topic: topic, user: user}
   end
 
-  test "feeds and routing rules are managed end to end from the dashboard", ctx do
+  defp forum_path(dispatcher), do: ~p"/dashboard/forums/#{dispatcher.forum_chat_id}"
+
+  defp feed_path(dispatcher, feed_id),
+    do: ~p"/dashboard/forums/#{dispatcher.forum_chat_id}/feeds/#{feed_id}"
+
+  test "the overview shows aggregate counts for the signed-in user", ctx do
+    {:ok, feed} = Feeds.create_feed(%{url: "https://example.org/news.rss"})
+    {:ok, _source} = Dispatch.enable_feed(ctx.dispatcher, feed)
+
     {:ok, view, _html} = live(signed_in_conn(ctx.user), ~p"/dashboard")
 
-    assert has_element?(
-             view,
-             "#nav-dashboard[href='/dashboard'][aria-current='page']",
-             "Dashboard"
-           )
+    assert has_element?(view, "#dashboard-forum-count", "1")
+    assert has_element?(view, "#dashboard-feed-count", "1")
+    # General plus the bound Releases topic.
+    assert has_element?(view, "#dashboard-topic-count", "2")
+    assert has_element?(view, "#dashboard-user-count", "1")
+    assert has_element?(view, "#dashboard-delivered-count", "0")
+    assert has_element?(view, "#dashboard-error-feed-count", "0")
+    assert has_element?(view, "#dashboard-forums-card[href='/dashboard/forums']")
+  end
 
-    assert has_element?(view, "#dashboard-group-count", "1")
-    assert has_element?(view, "#dashboard-feed-count", "0")
-    assert has_element?(view, "#forum-#{ctx.dispatcher.id}")
-    assert has_element?(view, "#add-webhook-#{ctx.dispatcher.id}")
-    assert has_element?(view, "#issue-token-#{ctx.dispatcher.id}")
-    refute has_element?(view, "#dashboard-empty")
+  test "the forums list shows forum names, not chat ids", ctx do
+    {:ok, view, html} = live(signed_in_conn(ctx.user), ~p"/dashboard/forums")
+
+    assert has_element?(view, "#forum-row-#{ctx.dispatcher.id}")
+    assert has_element?(view, "#forum-link-#{ctx.dispatcher.id}", "Release team")
+    refute html =~ "Forum -1001"
+
+    # An untitled forum falls back to a masked label, never the raw chat id.
+    {:ok, _} = Dispatch.update_dispatcher(ctx.dispatcher, %{title: nil})
+    {:ok, view, _html} = live(signed_in_conn(ctx.user), ~p"/dashboard/forums")
+
+    assert has_element?(view, "#forum-link-#{ctx.dispatcher.id}", "Forum -1…01")
+  end
+
+  test "the invite copy button appears only when an invite link is set", ctx do
+    {:ok, view, _html} = live(signed_in_conn(ctx.user), ~p"/dashboard/forums")
+    refute has_element?(view, "#copy-invite-#{ctx.dispatcher.id}")
+
+    {:ok, _} = Dispatch.update_dispatcher(ctx.dispatcher, %{invite_url: "https://t.me/+abc"})
+    {:ok, view, _html} = live(signed_in_conn(ctx.user), ~p"/dashboard/forums")
+
+    assert has_element?(view, "#copy-invite-#{ctx.dispatcher.id}")
+  end
+
+  test "forum name and invite link are editable from the dashboard", ctx do
+    {:ok, view, _html} = live(signed_in_conn(ctx.user), forum_path(ctx.dispatcher))
 
     view
-    |> form("#add-feed-#{ctx.dispatcher.id}", %{"url" => "https://example.org/news.rss"})
+    |> form("#update-forum-form", %{
+      "title" => "Core team",
+      "invite_url" => "https://t.me/+xyz"
+    })
     |> render_submit()
 
-    assert feed = Repo.get_by(Becerra.Feeds.Feed, url: "https://example.org/news.rss")
-    assert source = Dispatch.get_source(ctx.dispatcher, feed.id)
-    assert has_element?(view, "#dashboard-feed-count", "1")
+    dispatcher = Repo.get!(NotificationDispatcher, ctx.dispatcher.id)
+    assert dispatcher.title == "Core team"
+    assert dispatcher.invite_url == "https://t.me/+xyz"
+    assert has_element?(view, "#forum-copy-invite")
+
+    view
+    |> form("#update-forum-form", %{"invite_url" => "javascript:alert(1)"})
+    |> render_submit()
+
+    assert Repo.get!(NotificationDispatcher, ctx.dispatcher.id).invite_url == "https://t.me/+xyz"
+  end
+
+  test "feeds and routing rules are managed end to end from the dashboard", ctx do
+    {:ok, view, _html} = live(signed_in_conn(ctx.user), forum_path(ctx.dispatcher))
+
+    view
+    |> form("#add-feed-form", %{
+      "url" => "https://example.org/news.rss",
+      "source_type" => "feed"
+    })
+    |> render_submit()
+
+    feed = Repo.get_by!(Feed, url: "https://example.org/news.rss")
+    assert has_element?(view, "#feed-link-#{feed.id}")
+    source = Dispatch.get_source(ctx.dispatcher, feed.id)
+
+    {:ok, feed_view, _html} =
+      live(signed_in_conn(ctx.user), feed_path(ctx.dispatcher, feed.id))
+
+    assert feed_view |> element("#feed-details") |> render() =~ "https://example.org/news.rss"
 
     html =
-      view
-      |> form("#create-rule-#{source.id}", %{
-        "feed_id" => feed.id,
-        "topic_id" => ctx.topic.id,
+      feed_view
+      |> form("#create-rule-form", %{
+        "topic_id" => to_string(ctx.topic.id),
         "match_kind" => "title_contains",
         "match_text" => "Release"
       })
@@ -64,14 +130,13 @@ defmodule BecerraWeb.DashboardCrudTest do
     assert [%RoutingRule{match_kind: :title_contains, match_text: "Release"} = rule] =
              Repo.all(RoutingRule)
 
-    source = Dispatch.get_source(ctx.dispatcher, feed.id)
-    assert [%Topic{name: "Releases"}] = Dispatch.route_topics(source, "New Release")
-    assert [%Topic{name: "General"}] = Dispatch.route_topics(source, "Issue closed")
+    assert [%{name: "Releases"}] = Dispatch.route_topics(source, "New Release")
+    assert [%{name: "General"}] = Dispatch.route_topics(source, "Issue closed")
 
-    view
+    feed_view
     |> form("#update-rule-#{rule.id}", %{
-      "rule_id" => rule.id,
-      "topic_id" => ctx.topic.id,
+      "rule_id" => to_string(rule.id),
+      "topic_id" => to_string(ctx.topic.id),
       "match_kind" => "all",
       "match_text" => ""
     })
@@ -79,35 +144,35 @@ defmodule BecerraWeb.DashboardCrudTest do
 
     assert %RoutingRule{match_kind: :all, match_text: nil} = Repo.get!(RoutingRule, rule.id)
 
-    assert view |> element("button[phx-click=delete_rule]") |> render_click() =~
+    assert feed_view |> element("#delete-rule-#{rule.id}") |> render_click() =~
              "Routing rule deleted"
 
     assert Repo.aggregate(RoutingRule, :count) == 0
 
-    assert view |> element("button[phx-click=remove_feed]") |> render_click() =~
-             "Feed removed"
+    view
+    |> element("#remove-feed-#{source.id}")
+    |> render_click() =~ "Feed removed"
 
-    assert Repo.aggregate(DispatcherFeed, :count) == 0
+    assert Repo.aggregate(Becerra.Dispatch.DispatcherFeed, :count) == 0
     refute feed.id in Feeds.pollable_feed_ids()
   end
 
   test "the integration forms still reveal and dismiss new credentials", ctx do
-    {:ok, view, _html} = live(signed_in_conn(ctx.user), ~p"/dashboard")
+    {:ok, view, _html} = live(signed_in_conn(ctx.user), forum_path(ctx.dispatcher))
 
     view
-    |> form("#add-webhook-#{ctx.dispatcher.id}", %{
-      "topic_id" => ctx.topic.id,
+    |> form("#add-webhook-form", %{
+      "topic_id" => to_string(ctx.topic.id),
       "url" => "https://example.org/hooks/releases"
     })
     |> render_submit()
 
-    assert has_element?(view, "#dashboard-webhook-count", "1")
     assert has_element?(view, "#dashboard-new-secret pre")
     view |> element("#dashboard-dismiss-secret") |> render_click()
     refute has_element?(view, "#dashboard-new-secret")
 
     view
-    |> form("#issue-token-#{ctx.dispatcher.id}", %{"name" => "release agent"})
+    |> form("#issue-token-form", %{"name" => "release agent"})
     |> render_submit()
 
     assert has_element?(view, "#dashboard-new-secret pre")
@@ -118,13 +183,13 @@ defmodule BecerraWeb.DashboardCrudTest do
   test "an invalid filter is reported instead of being saved", ctx do
     {:ok, feed} = Feeds.create_feed(%{url: "https://example.org/rss"})
     {:ok, _source} = Dispatch.enable_feed(ctx.dispatcher, feed)
-    {:ok, view, _html} = live(signed_in_conn(ctx.user), ~p"/dashboard")
+
+    {:ok, view, _html} = live(signed_in_conn(ctx.user), feed_path(ctx.dispatcher, feed.id))
 
     html =
       view
-      |> form("form[phx-submit=create_rule]", %{
-        "feed_id" => feed.id,
-        "topic_id" => ctx.topic.id,
+      |> form("#create-rule-form", %{
+        "topic_id" => to_string(ctx.topic.id),
         "match_kind" => "title_contains",
         "match_text" => "   "
       })
@@ -142,11 +207,31 @@ defmodule BecerraWeb.DashboardCrudTest do
 
     {:ok, _} = Accounts.link_telegram(outsider, 43)
 
-    {:ok, view, _html} = live(signed_in_conn(outsider), ~p"/dashboard")
+    {:ok, feed} = Feeds.create_feed(%{url: "https://example.org/news.rss"})
+    {:ok, _source} = Dispatch.enable_feed(ctx.dispatcher, feed)
 
-    assert has_element?(view, "#dashboard-empty")
-    assert has_element?(view, "#dashboard-group-count", "0")
-    refute has_element?(view, "#forum-#{ctx.dispatcher.id}")
+    {:ok, view, _html} = live(signed_in_conn(outsider), ~p"/dashboard")
+    assert has_element?(view, "#dashboard-forum-count", "0")
+
+    {:ok, view, _html} = live(signed_in_conn(outsider), ~p"/dashboard/forums")
+    assert has_element?(view, "#forums-empty")
+    refute has_element?(view, "#forum-row-#{ctx.dispatcher.id}")
+
+    {:ok, view, _html} = live(signed_in_conn(outsider), forum_path(ctx.dispatcher))
+    assert has_element?(view, "#forum-not-found")
+
+    {:ok, view, _html} = live(signed_in_conn(outsider), feed_path(ctx.dispatcher, feed.id))
+    assert has_element?(view, "#feed-not-found")
+  end
+
+  test "the instance owner sees every dispatcher", ctx do
+    {:ok, _} = Accounts.link_telegram(ctx.user, 999)
+
+    {:ok, view, _html} = live(signed_in_conn(ctx.user), ~p"/dashboard/forums")
+    assert has_element?(view, "#forum-row-#{ctx.dispatcher.id}")
+
+    {:ok, view, _html} = live(signed_in_conn(ctx.user), forum_path(ctx.dispatcher))
+    assert has_element?(view, "#forum-settings")
   end
 
   defp signed_in_conn(user) do

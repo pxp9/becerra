@@ -1,0 +1,90 @@
+<Layouts.app flash={@flash} page={:users} signed_in dashboard_access>
+  <Layouts.page_heading
+    id="users-heading"
+    eyebrow="Telegram workspace"
+    title="Authorized users"
+    description="Telegram accounts allowed to administer this bot instance."
+  />
+
+  <nav class="ui-muted text-sm" aria-label="Breadcrumb">
+    <.link navigate={~p"/dashboard"} class="ui-link">Dashboard</.link>
+    <span aria-hidden="true"> / </span>
+    <span aria-current="page">Authorized users</span>
+  </nav>
+
+  <%= if @owner? do %>
+    <section
+      id="owner-card"
+      class="dashboard-panel ui-inset p-4"
+      aria-labelledby="owner-heading"
+    >
+      <div class="ui-panel-heading ui-accent text-sm font-bold">
+        <.icon name="hero-shield-check" class="size-5" />
+        <h4 class="text-[color:var(--ui-text)]" id="owner-heading">Instance owner</h4>
+      </div>
+      <p class="text-sm">
+        Telegram user <span class="font-mono font-semibold">{@owner_id}</span> — always
+        authorized and cannot be removed.
+      </p>
+    </section>
+
+    <section aria-labelledby="authorized-list-heading">
+      <h3 id="authorized-list-heading" class="text-xl font-bold tracking-tight">
+        Authorized users
+      </h3>
+      <p :if={@users == []} class="ui-muted text-sm">
+        No additional users are authorized yet. Add one below by its Telegram user ID.
+      </p>
+
+      <ul :if={@users != []} id="authorized-users" class="grid gap-2.5">
+        <li
+          :for={user_id <- @users}
+          id={"authorized-user-#{user_id}"}
+          class="ui-card dashboard-row items-center p-3"
+        >
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-semibold">
+              <span class="ui-muted font-mono text-xs">telegram</span> {user_id}
+            </p>
+          </div>
+          <button
+            id={"revoke-user-#{user_id}"}
+            type="button"
+            class="ui-button ui-button-quiet ui-danger"
+            phx-click="revoke"
+            phx-value-telegram_user_id={user_id}
+            data-confirm="Revoke this user's access?"
+          >
+            Revoke
+          </button>
+        </li>
+      </ul>
+
+      <.form
+        for={@user_form}
+        id="authorize-user-form"
+        phx-submit="authorize"
+        class="dashboard-form dashboard-form-divider"
+      >
+        <.input
+          field={@user_form[:telegram_user_id]}
+          id="authorize-user-id"
+          type="text"
+          label="Telegram user ID"
+          required
+          placeholder="123456789"
+        />
+        <button class="ui-button ui-button-primary">
+          <.icon name="hero-plus" class="size-4" /> Authorize user
+        </button>
+      </.form>
+    </section>
+  <% else %>
+    <div id="users-not-authorized" class="dashboard-empty ui-card">
+      <span class="ui-icon"><.icon name="hero-lock-closed" class="size-6" /></span>
+      <h3 class="text-lg font-bold tracking-tight">Owner only</h3>
+      <p class="ui-muted text-sm">Only the instance owner can manage authorized users.</p>
+      <.link navigate={~p"/dashboard"} class="ui-button">Back to dashboard</.link>
+    </div>
+  <% end %>
+</Layouts.app>

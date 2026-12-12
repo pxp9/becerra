@@ -198,6 +198,90 @@ defmodule Becerra.FeedsTest do
     assert Repo.aggregate(TopicEvent, :count) == 2
   end
 
+  test "an HTML index feed ingests entries with absolute URLs and deduplicates across polls",
+       %{dispatcher: dispatcher} do
+    {:ok, index_feed} =
+      Feeds.create_feed(%{
+        url: "https://eep.example.org/",
+        source_type: "index",
+        link_selector: "main a"
+      })
+
+    {:ok, _source} = Dispatch.enable_feed(dispatcher, index_feed)
+
+    Req.Test.expect(Fetcher, fn conn ->
+      assert conn.request_path == "/"
+
+      conn
+      |> Plug.Conn.put_resp_header("content-type", "text/html")
+      |> Plug.Conn.put_resp_header("etag", ~s("v1"))
+      |> Plug.Conn.send_resp(200, index_html())
+    end)
+
+    assert :ok = perform_job(PollFeed, %{feed_id: index_feed.id})
+
+    entries = Repo.all(from entry in Entry, where: entry.feed_id == ^index_feed.id)
+
+    assert Enum.map(entries, &{&1.title, &1.url}) |> Enum.sort() ==
+             [
+               {"First proposal", "https://eep.example.org/proposals/1"},
+               {"Second proposal", "https://other.example/p/2"}
+             ]
+
+    assert %Feed{etag: ~s("v1"), last_fetched_at: %DateTime{}} =
+             Repo.get!(Feed, index_feed.id)
+
+    # An unchanged index page yields no duplicate deliveries.
+    Req.Test.expect(Fetcher, fn conn ->
+      assert Plug.Conn.get_req_header(conn, "if-none-match") == [~s("v1")]
+      Plug.Conn.send_resp(conn, 304, "")
+    end)
+
+    assert :ok = perform_job(PollFeed, %{feed_id: index_feed.id})
+    assert Repo.aggregate(Entry, :count) == 2
+    assert Repo.aggregate(TopicEvent, :count) == 2
+
+    # A changed index page only adds the new entry.
+    Req.Test.expect(Fetcher, fn conn ->
+      conn
+      |> Plug.Conn.put_resp_header("content-type", "text/html")
+      |> Plug.Conn.put_resp_header("etag", ~s("v2"))
+      |> Plug.Conn.send_resp(200, index_html("<a href=\"/proposals/3\">Third proposal</a>"))
+    end)
+
+    assert :ok = perform_job(PollFeed, %{feed_id: index_feed.id})
+    assert Repo.aggregate(Entry, :count) == 3
+    assert Repo.aggregate(TopicEvent, :count) == 3
+  end
+
+  test "a link template must contain the URL placeholder exactly once and stay valid" do
+    for template <- ["https://unwall.app/reader", "%{url} %{url}", "javascript:%{url}"] do
+      assert {:error, changeset} =
+               Feeds.create_feed(%{
+                 url: "https://example.org/#{:erlang.phash2(template)}.rss",
+                 link_template: template
+               })
+
+      assert errors_on(changeset)[:link_template], "expected an error for #{inspect(template)}"
+    end
+
+    assert {:ok, feed} =
+             Feeds.create_feed(%{
+               url: "https://example.org/rewritten.rss",
+               link_template: "https://unwall.app/%{url}"
+             })
+
+    assert feed.link_template == "https://unwall.app/%{url}"
+    assert feed.source_type == "feed"
+  end
+
+  test "the source type is restricted to feeds and index pages" do
+    assert {:error, changeset} =
+             Feeds.create_feed(%{url: "https://example.org/bad.rss", source_type: "html"})
+
+    assert errors_on(changeset)[:source_type]
+  end
+
   test "the recurring schedule waits five minutes after a successful fetch", %{feed: feed} do
     assert [{id, _now}] = Feeds.poll_schedule()
     assert id == feed.id
@@ -277,6 +361,20 @@ defmodule Becerra.FeedsTest do
       Dispatch.register_topic(dispatcher, %{name: name, telegram_thread_id: thread_id})
 
     topic
+  end
+
+  defp index_html(extra_link \\ nil) do
+    extra = if extra_link, do: "\n    #{extra_link}", else: ""
+
+    """
+    <html><body>
+    <header><a href=\"/login\">Login</a></header>
+    <main>
+      <a href=\"/proposals/1\">First proposal</a>
+      <a href=\"https://other.example/p/2\">Second proposal</a>#{extra}
+    </main>
+    </body></html>
+    """
   end
 
   defp expect_feed(items, etag, previous_etag \\ nil) do

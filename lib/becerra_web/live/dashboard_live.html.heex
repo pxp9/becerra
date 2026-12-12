@@ -15,396 +15,65 @@
     </div>
   </Layouts.page_heading>
 
-  <div
-    :if={@new_token || @new_secret}
-    class="dashboard-notice ui-inset dashboard-row p-4"
-    id="dashboard-new-secret"
-  >
-    <.icon name="hero-exclamation-triangle" class="ui-accent size-5 shrink-0" />
-    <div class="min-w-0 flex-1 space-y-2 text-sm">
-      <p class="font-semibold">Copy this now — it will not be shown again.</p>
-      <pre
-        :if={@new_token}
-        class="dashboard-secret break-all whitespace-pre-wrap rounded-md p-2.5 text-xs"
-      >{@new_token}</pre>
-      <pre
-        :if={@new_secret}
-        class="dashboard-secret break-all whitespace-pre-wrap rounded-md p-2.5 text-xs"
-      >{@new_secret}</pre>
-    </div>
-    <button
-      id="dashboard-dismiss-secret"
-      type="button"
-      class="ui-button"
-      phx-click="dismiss_secret"
-    >Done</button>
-  </div>
-
   <dl id="dashboard-summary" class="dashboard-summary" aria-label="Workspace summary">
     <.metric
-      id="dashboard-group-count"
+      id="dashboard-forum-count"
       icon="hero-chat-bubble-left-right"
       label="Forum groups"
-      value={length(@overview)}
+      value={@stats.forums}
     />
     <.metric
       id="dashboard-feed-count"
       icon="hero-rss"
-      label="Followed feeds"
-      value={Enum.sum_by(@overview, &length(&1.sources))}
+      label="Feeds"
+      value={@stats.feeds}
     />
     <.metric
-      id="dashboard-webhook-count"
-      icon="hero-arrow-path-rounded-square"
-      label="Webhooks"
-      value={Enum.sum_by(@overview, &length(&1.subscriptions))}
+      id="dashboard-topic-count"
+      icon="hero-hashtag"
+      label="Topics"
+      value={@stats.topics}
+    />
+    <.metric
+      id="dashboard-user-count"
+      icon="hero-user-group"
+      label="Authorized users"
+      value={@stats.users}
+    />
+    <.metric
+      id="dashboard-delivered-count"
+      icon="hero-paper-airplane"
+      label="Entries delivered"
+      value={@stats.delivered}
+    />
+    <.metric
+      id="dashboard-error-feed-count"
+      icon="hero-exclamation-triangle"
+      label="Feeds with errors"
+      value={@stats.error_feeds}
     />
   </dl>
 
-  <section id="dashboard-forums" class="space-y-4" aria-labelledby="dashboard-forums-heading">
-    <header>
-      <h2 id="dashboard-forums-heading" class="text-2xl font-bold tracking-tight">
-        Forum groups
-      </h2>
-      <p class="ui-muted text-sm">
-        Feeds, topics, and integrations for each Telegram forum.
-      </p>
-    </header>
-
-    <div :if={@overview == []} id="dashboard-empty" class="dashboard-empty ui-card">
-      <span class="ui-icon"><.icon name="hero-chat-bubble-left-right" class="size-6" /></span>
-      <h3 class="text-lg font-bold tracking-tight">No groups yet</h3>
-      <p class="ui-muted text-sm">
-        Add the bot to a forum as an administrator with <strong>Manage Topics</strong>,
-        then send <code>/register</code> there.
-      </p>
-    </div>
-
-    <article
-      :for={view <- @overview}
-      id={"forum-#{view.dispatcher.id}"}
-      class="dashboard-forum ui-card"
+  <section id="dashboard-forums" aria-labelledby="dashboard-forums-heading">
+    <.link
+      id="dashboard-forums-card"
+      navigate={~p"/dashboard/forums"}
+      class="dashboard-card-link ui-card"
     >
-      <header class="dashboard-row items-center">
-        <span class="ui-icon"><.icon name="hero-chat-bubble-left-right" class="size-5" /></span>
-        <div class="dashboard-forum-title">
-          <h3 class="text-lg font-bold tracking-tight">
-            Forum {mask_number(view.dispatcher.forum_chat_id)}
-          </h3>
-          <p class="ui-muted text-xs">
-            Dispatcher #{view.dispatcher.id} · Owner {mask_number(
-              view.dispatcher.owner_telegram_id
-            )}
+      <div class="dashboard-row items-center">
+        <span class="ui-icon"><.icon name="hero-chat-bubble-left-right" class="size-6" /></span>
+        <div class="min-w-0 flex-1">
+          <h2 id="dashboard-forums-heading" class="text-xl font-bold tracking-tight">
+            Forum groups
+          </h2>
+          <p class="ui-muted text-sm">
+            Manage feeds, topics, and integrations per Telegram forum.
           </p>
         </div>
-        <p class="dashboard-delivery ui-muted">
-          <.icon name="hero-paper-airplane" class="size-4 shrink-0" />
-          <span>Telegram: {telegram_line(view.telegram)}</span>
-        </p>
-      </header>
-
-      <ul
-        :if={view.topics != []}
-        class="dashboard-topics flex flex-wrap gap-1.5"
-        aria-label="Forum topics"
-      >
-        <li :for={topic <- view.topics} title={"topic ##{topic.id}"}>
-          <.icon name="hero-hashtag" class="size-3.5 shrink-0" />
-          <span>{topic.name}</span>
-          <span class="ui-muted text-xs">
-            {if topic.telegram_thread_id,
-              do: "thread #{topic.telegram_thread_id}",
-              else: "General"}
-          </span>
-        </li>
-      </ul>
-
-      <div class="dashboard-forum-grid">
-        <section
-          class="dashboard-panel ui-inset"
-          aria-labelledby={"forum-#{view.dispatcher.id}-feeds"}
-        >
-          <div class="ui-panel-heading ui-accent text-sm font-bold">
-            <.icon name="hero-rss" class="size-5" />
-            <h4 class="text-[color:var(--ui-text)]" id={"forum-#{view.dispatcher.id}-feeds"}>
-              Feeds &amp; routing
-            </h4>
-          </div>
-          <p class="ui-muted text-xs">Entries that match no rules post to General.</p>
-
-          <p :if={view.sources == []} class="ui-muted text-sm">
-            No feeds yet. Add one below with its RSS or Atom URL.
-          </p>
-
-          <div
-            :for={source <- view.sources}
-            id={"source-#{source.id}"}
-            class="ui-card grid gap-2 p-3"
-          >
-            <div class="dashboard-row">
-              <div class="min-w-0 flex-1 space-y-1">
-                <p class="break-words [overflow-wrap:anywhere] text-sm font-semibold">
-                  <span class="ui-muted font-mono text-xs">#{source.feed_id}</span>
-                  {Dashboard.mask_url(source.feed.url)}
-                </p>
-                <p class="ui-muted text-xs">
-                  {if source.feed.last_fetched_at,
-                    do:
-                      "Fetched " <>
-                        Calendar.strftime(source.feed.last_fetched_at, "%Y-%m-%d %H:%M UTC"),
-                    else: "Never fetched"}
-                </p>
-                <p :if={source.feed.last_error} class="ui-danger text-xs">
-                  Last fetch failed: {Dashboard.fetch_error_label(source.feed.last_error)}
-                  {if source.feed.last_error_at,
-                    do:
-                      " · " <> Calendar.strftime(source.feed.last_error_at, "%Y-%m-%d %H:%M UTC")}
-                </p>
-              </div>
-              <button
-                id={"remove-feed-#{source.id}"}
-                type="button"
-                class="ui-button ui-button-quiet ui-danger"
-                phx-click="remove_feed"
-                phx-value-feed_id={source.feed_id}
-                phx-value-dispatcher_id={view.dispatcher.id}
-                data-confirm="Remove this feed and all its routing rules?"
-              >
-                Remove feed
-              </button>
-            </div>
-
-            <% rules = rules_for(view, source) %>
-            <ul :if={rules != []} class="grid gap-2.5">
-              <li :for={rule <- rules} class="dashboard-rule">
-                <.form
-                  for={@dashboard_form}
-                  id={"update-rule-#{rule.id}"}
-                  phx-submit="update_rule"
-                  class="dashboard-form"
-                >
-                  <.input type="hidden" name="dispatcher_id" value={view.dispatcher.id} />
-                  <.input type="hidden" name="rule_id" value={rule.id} />
-                  <.input
-                    field={@dashboard_form[:topic_id]}
-                    id={"rule-#{rule.id}-topic"}
-                    type="select"
-                    label="Topic"
-                    value={rule.topic_id}
-                    options={topic_options(view.topics)}
-                  />
-                  <.input
-                    field={@dashboard_form[:match_kind]}
-                    id={"rule-#{rule.id}-kind"}
-                    type="select"
-                    label="Match"
-                    value={rule.match_kind}
-                    options={match_options()}
-                  />
-                  <.input
-                    field={@dashboard_form[:match_text]}
-                    id={"rule-#{rule.id}-filter"}
-                    type="text"
-                    label="Filter"
-                    maxlength="255"
-                    value={rule.match_text}
-                    placeholder="Release"
-                  />
-                  <button class="ui-button">Save</button>
-                  <button
-                    id={"delete-rule-#{rule.id}"}
-                    type="button"
-                    class="ui-button ui-button-quiet ui-danger"
-                    phx-click="delete_rule"
-                    phx-value-rule_id={rule.id}
-                    phx-value-dispatcher_id={view.dispatcher.id}
-                    data-confirm="Delete this rule?"
-                  >
-                    Delete
-                  </button>
-                </.form>
-              </li>
-            </ul>
-            <p :if={rules == []} class="ui-muted text-xs">
-              No rules — this feed posts to General.
-            </p>
-
-            <.form
-              for={@dashboard_form}
-              id={"create-rule-#{source.id}"}
-              phx-submit="create_rule"
-              class="dashboard-form dashboard-form-divider"
-            >
-              <.input type="hidden" name="dispatcher_id" value={view.dispatcher.id} />
-              <.input type="hidden" name="feed_id" value={source.feed_id} />
-              <.input
-                field={@dashboard_form[:topic_id]}
-                id={"source-#{source.id}-topic"}
-                type="select"
-                label="New rule → topic"
-                options={topic_options(view.topics)}
-              />
-              <.input
-                field={@dashboard_form[:match_kind]}
-                id={"source-#{source.id}-kind"}
-                type="select"
-                label="Match"
-                options={match_options()}
-              />
-              <.input
-                field={@dashboard_form[:match_text]}
-                id={"source-#{source.id}-filter"}
-                type="text"
-                label="Filter"
-                maxlength="255"
-                placeholder="Release"
-              />
-              <button class="ui-button">Add rule</button>
-            </.form>
-          </div>
-
-          <.form
-            for={@dashboard_form}
-            id={"add-feed-#{view.dispatcher.id}"}
-            phx-submit="add_feed"
-            class="dashboard-form dashboard-form-divider"
-          >
-            <.input type="hidden" name="dispatcher_id" value={view.dispatcher.id} />
-            <.input
-              field={@dashboard_form[:url]}
-              id={"feed-url-#{view.dispatcher.id}"}
-              type="url"
-              label="Feed URL"
-              required
-              placeholder="https://example.org/feed.xml"
-            />
-            <button class="ui-button ui-button-primary">
-              <.icon name="hero-plus" class="size-4" /> Follow feed
-            </button>
-          </.form>
-        </section>
-
-        <div class="grid gap-3">
-          <section
-            class="dashboard-panel ui-inset"
-            aria-labelledby={"forum-#{view.dispatcher.id}-webhooks"}
-          >
-            <div class="ui-panel-heading ui-accent text-sm font-bold">
-              <.icon name="hero-arrow-path-rounded-square" class="size-5" />
-              <h4 class="text-[color:var(--ui-text)]" id={"forum-#{view.dispatcher.id}-webhooks"}>
-                Webhooks
-              </h4>
-            </div>
-            <p :if={view.subscriptions == []} class="ui-muted text-sm">No webhooks yet.</p>
-            <ul :if={view.subscriptions != []} class="dashboard-items grid gap-2.5">
-              <li :for={subscription <- view.subscriptions} class="dashboard-row">
-                <div class="min-w-0 flex-1 space-y-1 text-xs">
-                  <p class="break-words [overflow-wrap:anywhere] text-sm font-semibold">
-                    {subscription.url}
-                  </p>
-                  <p class="ui-muted">
-                    Topic #{subscription.topic_id} ·
-                    <span class="dashboard-tag ui-accent">{subscription.state}</span>
-                  </p>
-                  <p class="ui-muted">
-                    {webhook_line(Map.get(view.webhook_deliveries, subscription.id))}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  class="ui-button ui-button-quiet ui-danger"
-                  phx-click="revoke_subscription"
-                  phx-value-id={subscription.id}
-                  phx-value-dispatcher_id={view.dispatcher.id}
-                  data-confirm="Remove this webhook?"
-                >
-                  Remove
-                </button>
-              </li>
-            </ul>
-
-            <.form
-              for={@dashboard_form}
-              id={"add-webhook-#{view.dispatcher.id}"}
-              phx-submit="subscribe"
-              class="dashboard-form dashboard-form-divider"
-            >
-              <.input type="hidden" name="dispatcher_id" value={view.dispatcher.id} />
-              <.input
-                field={@dashboard_form[:topic_id]}
-                id={"webhook-topic-#{view.dispatcher.id}"}
-                type="select"
-                label="Topic"
-                options={topic_options(view.topics)}
-              />
-              <.input
-                field={@dashboard_form[:url]}
-                id={"webhook-url-#{view.dispatcher.id}"}
-                type="url"
-                label="HTTPS callback"
-                required
-                placeholder="https://agent.example/hooks/releases"
-              />
-              <button class="ui-button">Add webhook</button>
-            </.form>
-          </section>
-
-          <section
-            class="dashboard-panel ui-inset"
-            aria-labelledby={"forum-#{view.dispatcher.id}-tokens"}
-          >
-            <div class="ui-panel-heading ui-accent text-sm font-bold">
-              <.icon name="hero-key" class="size-5" />
-              <h4 class="text-[color:var(--ui-text)]" id={"forum-#{view.dispatcher.id}-tokens"}>
-                API tokens
-              </h4>
-            </div>
-            <p :if={view.tokens == []} class="ui-muted text-sm">No tokens yet.</p>
-            <ul :if={view.tokens != []} class="dashboard-items grid gap-2.5">
-              <li :for={token <- view.tokens} class="dashboard-row">
-                <div class="min-w-0 flex-1 space-y-1 text-xs">
-                  <p class="break-words [overflow-wrap:anywhere] text-sm font-semibold">
-                    {token.name}
-                  </p>
-                  <p class="ui-muted">
-                    Created {Calendar.strftime(token.inserted_at, "%Y-%m-%d")}
-                    <span :if={token.revoked_at} class="dashboard-tag ui-accent ui-danger">revoked</span>
-                  </p>
-                </div>
-                <button
-                  :if={is_nil(token.revoked_at)}
-                  type="button"
-                  class="ui-button ui-button-quiet ui-danger"
-                  phx-click="revoke_token"
-                  phx-value-id={token.id}
-                  phx-value-dispatcher_id={view.dispatcher.id}
-                  data-confirm="Revoke this token?"
-                >
-                  Revoke
-                </button>
-              </li>
-            </ul>
-
-            <.form
-              for={@dashboard_form}
-              id={"issue-token-#{view.dispatcher.id}"}
-              phx-submit="issue_token"
-              class="dashboard-form dashboard-form-divider"
-            >
-              <.input type="hidden" name="dispatcher_id" value={view.dispatcher.id} />
-              <.input
-                field={@dashboard_form[:name]}
-                id={"token-name-#{view.dispatcher.id}"}
-                type="text"
-                label="Token name"
-                maxlength="80"
-                placeholder="release agent"
-              />
-              <button class="ui-button">Create token</button>
-            </.form>
-          </section>
-        </div>
+        <span class="ui-accent flex items-center gap-1 text-sm font-semibold">
+          View all forums <.icon name="hero-arrow-right" class="size-4" />
+        </span>
       </div>
-    </article>
+    </.link>
   </section>
 </Layouts.app>

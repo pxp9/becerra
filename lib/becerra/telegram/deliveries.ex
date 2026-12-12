@@ -6,51 +6,55 @@ defmodule Becerra.Telegram.Deliveries do
   import Ecto.Query
 
   alias Becerra.Dispatch.{DispatcherFeed, TopicEvent}
+  alias Becerra.Feeds.{Entry, Feed}
   alias Becerra.Repo
   alias Becerra.Telegram.{Bot, Delivery}
   alias ExGram.Model.Message
 
   def pending_ids(limit) do
-    Repo.all(
-      from event in TopicEvent,
-        left_join: delivery in Delivery,
-        on: delivery.topic_event_id == event.id,
-        where: is_nil(delivery.id) or delivery.state == :pending,
-        order_by: event.id,
-        select: event.id,
-        limit: ^limit
-    )
+    TopicEvent
+    |> join(:left, [event], delivery in Delivery, on: delivery.topic_event_id == event.id)
+    |> where([event, delivery], is_nil(delivery.id) or delivery.state == :pending)
+    |> order_by([event], event.id)
+    |> select([event], event.id)
+    |> limit(^limit)
+    |> Repo.all()
   end
 
   @doc "Returns the most recent confirmed Telegram delivery for this dispatcher feed."
   def last_delivered_at(%DispatcherFeed{dispatcher_id: dispatcher_id, feed_id: feed_id}) do
-    Repo.one(
-      from delivery in Delivery,
-        join: event in assoc(delivery, :topic_event),
-        join: entry in assoc(event, :entry),
-        join: topic in assoc(event, :topic),
-        where: entry.feed_id == ^feed_id and topic.dispatcher_id == ^dispatcher_id,
-        where: delivery.state == :delivered,
-        select: max(delivery.delivered_at)
+    Delivery
+    |> join(:inner, [delivery], event in assoc(delivery, :topic_event))
+    |> join(:inner, [delivery, event], entry in assoc(event, :entry))
+    |> join(:inner, [delivery, event, entry], topic in assoc(event, :topic))
+    |> where(
+      [delivery, event, entry, topic],
+      entry.feed_id == ^feed_id and topic.dispatcher_id == ^dispatcher_id
     )
+    |> where([delivery], delivery.state == :delivered)
+    |> select([delivery], max(delivery.delivered_at))
+    |> Repo.one()
   end
 
   def expire_sends do
     now = DateTime.utc_now(:microsecond)
     cutoff = DateTime.add(now, -120, :second)
 
-    Repo.update_all(
-      from(delivery in Delivery,
-        where: delivery.state == :sending and delivery.updated_at < ^cutoff
-      ),
-      set: [state: :uncertain, error_reason: "interrupted_send", updated_at: now]
-    )
+    {count, result} =
+      Delivery
+      |> where([delivery], delivery.state == :sending and delivery.updated_at < ^cutoff)
+      |> Repo.update_all(
+        set: [state: :uncertain, error_reason: "interrupted_send", updated_at: now]
+      )
+
+    if count > 0, do: Becerra.Stats.notify_changed()
+    {count, result}
   end
 
   def deliver(event_id, client) do
     with %TopicEvent{} = event <- Repo.get(TopicEvent, event_id),
          %Delivery{id: delivery_id} <- claim(event_id) do
-      event = Repo.preload(event, [:entry, topic: :dispatcher])
+      event = Repo.preload(event, entry: :feed, topic: :dispatcher)
       finish(delivery_id, send_message(event, client))
     else
       nil -> :ok
@@ -61,9 +65,9 @@ defmodule Becerra.Telegram.Deliveries do
     now = DateTime.utc_now(:microsecond)
 
     pending =
-      from delivery in Delivery,
-        where: delivery.state == :pending,
-        update: [set: [state: :sending, updated_at: ^now]]
+      Delivery
+      |> where([delivery], delivery.state == :pending)
+      |> update(set: [state: :sending, updated_at: ^now])
 
     {_count, claims} =
       Repo.insert_all(
@@ -83,7 +87,7 @@ defmodule Becerra.Telegram.Deliveries do
     title =
       if title == "", do: gettext("Untitled feed entry"), else: String.byte_slice(title, 0, 1_024)
 
-    url = entry.url && String.byte_slice(entry.url, 0, 2_048)
+    url = entry.url && String.byte_slice(delivery_url(entry), 0, 2_048)
     date = entry.published_at && Calendar.strftime(entry.published_at, "%d-%m-%Y")
     text = Enum.join(Enum.reject([title, url, date], &is_nil/1), "\n\n")
 
@@ -92,6 +96,15 @@ defmodule Becerra.Telegram.Deliveries do
     opts = client ++ Bot.message_options(topic.telegram_thread_id, preview_url)
     ExGram.send_message(topic.dispatcher.forum_chat_id, text, opts)
   end
+
+  # Rewrites the delivered URL through the feed's reader proxy template when
+  # configured; stored entries and webhooks/MCP keep the canonical URL.
+  defp delivery_url(%Entry{url: url, feed: %Feed{link_template: template}})
+       when is_binary(template) do
+    String.replace(template, "%{url}", url)
+  end
+
+  defp delivery_url(%Entry{url: url}), do: url
 
   defp finish(id, {:ok, %Message{message_id: message_id}})
        when is_integer(message_id) and message_id > 0 do
@@ -124,11 +137,12 @@ defmodule Becerra.Telegram.Deliveries do
   end
 
   defp complete(id, attrs) do
-    Repo.update_all(
-      from(delivery in Delivery, where: delivery.id == ^id and delivery.state == :sending),
-      set: Keyword.put(attrs, :updated_at, DateTime.utc_now(:microsecond))
-    )
+    {count, _} =
+      Delivery
+      |> where([delivery], delivery.id == ^id and delivery.state == :sending)
+      |> Repo.update_all(set: Keyword.put(attrs, :updated_at, DateTime.utc_now(:microsecond)))
 
+    if count > 0, do: Becerra.Stats.notify_changed()
     :ok
   end
 end

@@ -27,18 +27,22 @@ defmodule Becerra.Webhooks do
   end
 
   def list(%NotificationDispatcher{id: id}) do
-    Repo.all(
-      from subscription in Subscription,
-        where: subscription.dispatcher_id == ^id,
-        order_by: subscription.id
-    )
+    Subscription
+    |> where([subscription], subscription.dispatcher_id == ^id)
+    |> order_by([subscription], subscription.id)
+    |> Repo.all()
   end
 
   def revoke(%NotificationDispatcher{id: id}, subscription_id) do
-    case Repo.delete_all(
-           from subscription in Subscription,
-             where: subscription.id == ^subscription_id and subscription.dispatcher_id == ^id
-         ) do
+    deleted =
+      Subscription
+      |> where(
+        [subscription],
+        subscription.id == ^subscription_id and subscription.dispatcher_id == ^id
+      )
+      |> Repo.delete_all()
+
+    case deleted do
       {1, _} -> {:ok, :revoked}
       {0, _} -> {:error, :not_found}
     end
@@ -107,29 +111,27 @@ defmodule Becerra.Webhooks do
     now = DateTime.utc_now(:microsecond)
 
     {count, _} =
-      Repo.update_all(
-        from(delivery in Delivery, where: delivery.id == ^id and delivery.state == :pending),
-        set: [state: :sending, updated_at: now],
-        inc: [attempts: 1]
-      )
+      Delivery
+      |> where([delivery], delivery.id == ^id and delivery.state == :pending)
+      |> Repo.update_all(set: [state: :sending, updated_at: now], inc: [attempts: 1])
 
     count == 1
   end
 
   def finish(%Delivery{id: id}, attrs) do
     {_count, _} =
-      Repo.update_all(
-        from(delivery in Delivery, where: delivery.id == ^id),
-        set: Keyword.put(attrs, :updated_at, DateTime.utc_now(:microsecond))
-      )
+      Delivery
+      |> where([delivery], delivery.id == ^id)
+      |> Repo.update_all(set: Keyword.put(attrs, :updated_at, DateTime.utc_now(:microsecond)))
 
     :ok
   end
 
   def mark_retry(%Delivery{id: id}, status, error) do
     {_count, _} =
-      Repo.update_all(
-        from(delivery in Delivery, where: delivery.id == ^id),
+      Delivery
+      |> where([delivery], delivery.id == ^id)
+      |> Repo.update_all(
         set: [
           state: :pending,
           last_status: status,
@@ -144,43 +146,37 @@ defmodule Becerra.Webhooks do
   def pending_ids_for(limit), do: pending_ids(limit)
 
   def pending_ids(limit) do
-    Repo.all(
-      from delivery in Delivery,
-        where: delivery.state == :pending,
-        order_by: delivery.id,
-        limit: ^limit,
-        select: delivery.id
-    )
+    Delivery
+    |> where([delivery], delivery.state == :pending)
+    |> order_by([delivery], delivery.id)
+    |> limit(^limit)
+    |> select([delivery], delivery.id)
+    |> Repo.all()
   end
 
   @doc "Marks stalled sends as failed instead of retrying them blindly."
   def expire_sends do
     cutoff = DateTime.add(DateTime.utc_now(:microsecond), -120, :second)
 
-    Repo.update_all(
-      from(delivery in Delivery,
-        where: delivery.state == :sending and delivery.updated_at < ^cutoff
-      ),
+    Delivery
+    |> where([delivery], delivery.state == :sending and delivery.updated_at < ^cutoff)
+    |> Repo.update_all(
       set: [state: :failed, last_error: "interrupted", updated_at: DateTime.utc_now(:microsecond)]
     )
   end
 
   defp fetch_topic(dispatcher, topic_id) do
-    case Integer.parse(to_string(topic_id || "")) do
-      {id, ""} ->
-        case Repo.get_by(Becerra.Dispatch.Topic, id: id, dispatcher_id: dispatcher.id) do
-          nil -> {:error, :topic_not_found}
-          topic -> {:ok, topic}
-        end
-
-      _invalid ->
-        {:error, :topic_not_found}
+    with {id, ""} <- Integer.parse(to_string(topic_id || "")),
+         %Becerra.Dispatch.Topic{} = topic <-
+           Repo.get_by(Becerra.Dispatch.Topic, id: id, dispatcher_id: dispatcher.id) do
+      {:ok, topic}
+    else
+      _missing -> {:error, :topic_not_found}
     end
   end
 
   defp check_capacity(topic) do
-    count =
-      Repo.aggregate(from(s in Subscription, where: s.topic_id == ^topic.id), :count)
+    count = Subscription |> where([s], s.topic_id == ^topic.id) |> Repo.aggregate(:count)
 
     if count < @max_per_topic, do: {:ok, count}, else: {:error, :too_many_subscriptions}
   end

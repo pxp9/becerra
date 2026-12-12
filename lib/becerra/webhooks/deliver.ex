@@ -21,12 +21,12 @@ defmodule Becerra.Webhooks.Deliver do
          true <- Webhooks.claim(delivery) do
       deliver(delivery)
     else
-      nil -> :ok
-      %Delivery{} -> :ok
-      %Subscription{} -> {:cancel, :subscription_paused}
-      false -> :ok
+      failure -> delivery_skip(failure)
     end
   end
+
+  defp delivery_skip(%Subscription{}), do: {:cancel, :subscription_paused}
+  defp delivery_skip(_), do: :ok
 
   @impl Oban.Worker
   def timeout(_job), do: :timer.seconds(20)

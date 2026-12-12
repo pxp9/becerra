@@ -26,7 +26,7 @@ defmodule Becerra.Authorization do
   def actor_allowed?(_user_id), do: false
 
   def authorized?(user_id) when is_integer(user_id) and user_id > 0 do
-    Repo.exists?(from user in AuthorizedUser, where: user.telegram_user_id == ^user_id)
+    AuthorizedUser |> where([user], user.telegram_user_id == ^user_id) |> Repo.exists?()
   end
 
   def authorized?(_user_id), do: false
@@ -48,21 +48,27 @@ defmodule Becerra.Authorization do
     with :ok <- require_owner(actor_id),
          :ok <- validate_target(user_id) do
       {count, _} =
-        Repo.delete_all(from user in AuthorizedUser, where: user.telegram_user_id == ^user_id)
+        AuthorizedUser
+        |> where([user], user.telegram_user_id == ^user_id)
+        |> Repo.delete_all()
 
+      if count > 0, do: Becerra.Stats.notify_changed()
       {:ok, if(count > 0, do: :revoked, else: :not_authorized)}
     end
   end
 
   @doc "Authorized users, newest first. Only the instance owner may list them."
   def list(actor_id) do
-    with :ok <- require_owner(actor_id) do
-      {:ok,
-       Repo.all(
-         from user in AuthorizedUser,
-           order_by: [desc: user.inserted_at],
-           select: user.telegram_user_id
-       )}
+    case require_owner(actor_id) do
+      :ok ->
+        {:ok,
+         AuthorizedUser
+         |> order_by([user], desc: user.inserted_at)
+         |> select([user], user.telegram_user_id)
+         |> Repo.all()}
+
+      {:error, reason} ->
+        {:error, reason}
     end
   end
 
@@ -74,8 +80,12 @@ defmodule Becerra.Authorization do
     })
     |> Repo.insert()
     |> case do
-      {:ok, _user} -> {:ok, :authorized}
-      {:error, changeset} -> {:error, changeset}
+      {:ok, _user} ->
+        Becerra.Stats.notify_changed()
+        {:ok, :authorized}
+
+      {:error, changeset} ->
+        {:error, changeset}
     end
   end
 

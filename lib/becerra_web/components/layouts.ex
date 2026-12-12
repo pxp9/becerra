@@ -55,6 +55,14 @@ defmodule BecerraWeb.Layouts do
               active={@page == :dashboard}
             />
             <.nav_icon
+              :if={@dashboard_access}
+              id="nav-users"
+              icon="hero-user-group"
+              label="Authorized users"
+              navigate={~p"/dashboard/users"}
+              active={@page == :users}
+            />
+            <.nav_icon
               id="nav-settings"
               icon="hero-cog-6-tooth"
               label="Settings"

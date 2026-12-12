@@ -44,6 +44,10 @@ defmodule BecerraWeb.Router do
 
     live_session :authenticated, on_mount: {BecerraWeb.UserAuth, :require_authorized} do
       live "/dashboard", DashboardLive
+      live "/dashboard/users", UsersLive
+      live "/dashboard/forums", ForumsLive
+      live "/dashboard/forums/:chat_id", ForumLive
+      live "/dashboard/forums/:chat_id/feeds/:feed_id", FeedLive
     end
   end
 

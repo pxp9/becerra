@@ -19,7 +19,7 @@ defmodule Becerra.Telegram.Conversations do
     {actor_id, chat_id, thread_id} = scope(args)
     now = DateTime.utc_now(:microsecond)
 
-    Repo.delete_all(from c in Conversation, where: c.expires_at <= ^now)
+    Conversation |> where([c], c.expires_at <= ^now) |> Repo.delete_all()
 
     row = %Conversation{
       actor_id: actor_id,
@@ -47,8 +47,8 @@ defmodule Becerra.Telegram.Conversations do
   defp matching(args) do
     {actor_id, chat_id, thread_id} = scope(args)
 
-    from c in Conversation,
-      where: c.actor_id == ^actor_id and c.chat_id == ^chat_id and c.thread_id == ^thread_id
+    Conversation
+    |> where([c], c.actor_id == ^actor_id and c.chat_id == ^chat_id and c.thread_id == ^thread_id)
   end
 
   defp scope(args) do

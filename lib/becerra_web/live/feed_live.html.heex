@@ -1,0 +1,204 @@
+<Layouts.app flash={@flash} page={:dashboard} signed_in dashboard_access>
+  <Layouts.page_heading
+    id="feed-heading"
+    eyebrow="Telegram workspace"
+    title={if @feed_view, do: "Feed #{@feed_view.feed.id}", else: "Feed not found"}
+    description="Routing rules, metadata, and latest entries of this feed in this forum."
+  />
+
+  <nav :if={@feed_view} class="ui-muted text-sm" aria-label="Breadcrumb">
+    <.link navigate={~p"/dashboard"} class="ui-link">Dashboard</.link>
+    <span aria-hidden="true"> / </span>
+    <.link navigate={~p"/dashboard/forums"} class="ui-link">Forums</.link>
+    <span aria-hidden="true"> / </span>
+    <.link
+      navigate={~p"/dashboard/forums/#{@feed_view.dispatcher.forum_chat_id}"}
+      class="ui-link"
+    >
+      {Dashboard.forum_label(@feed_view.dispatcher)}
+    </.link>
+    <span aria-hidden="true"> / </span>
+    <span aria-current="page">Feed {@feed_view.feed.id}</span>
+  </nav>
+
+  <div :if={is_nil(@feed_view)} id="feed-not-found" class="dashboard-empty ui-card">
+    <span class="ui-icon"><.icon name="hero-question-mark-circle" class="size-6" /></span>
+    <h3 class="text-lg font-bold tracking-tight">Feed not found</h3>
+    <p class="ui-muted text-sm">
+      This feed is not followed in this forum, or the forum is not linked to your account.
+    </p>
+    <.link navigate={~p"/dashboard/forums"} class="ui-button">Back to forums</.link>
+  </div>
+
+  <div :if={@feed_view} class="space-y-4">
+    <section
+      id="feed-details"
+      class="dashboard-panel ui-inset p-4"
+      aria-labelledby="feed-details-heading"
+    >
+      <div class="ui-panel-heading ui-accent text-sm font-bold">
+        <.icon name="hero-rss" class="size-5" />
+        <h4 class="text-[color:var(--ui-text)]" id="feed-details-heading">Feed details</h4>
+      </div>
+      <dl class="grid gap-1.5 text-sm">
+        <div class="dashboard-row">
+          <dt class="ui-muted">URL</dt>
+          <dd class="break-words [overflow-wrap:anywhere]">
+            {Dashboard.mask_url(@feed_view.feed.url)}
+          </dd>
+        </div>
+        <div class="dashboard-row">
+          <dt class="ui-muted">Source type</dt>
+          <dd>
+            {if @feed_view.feed.source_type == "index",
+              do: "HTML index page",
+              else: "RSS/Atom feed"}
+          </dd>
+        </div>
+        <%= if @feed_view.feed.source_type == "index" do %>
+          <div class="dashboard-row">
+            <dt class="ui-muted">Link selector</dt>
+            <dd>{@feed_view.feed.link_selector || "a[href]"}</dd>
+          </div>
+        <% end %>
+        <div class="dashboard-row">
+          <dt class="ui-muted">Link template</dt>
+          <dd>
+            <%= if template = @feed_view.feed.link_template do %>
+              <code>{template}</code>
+            <% else %>
+              none — links are delivered as-is
+            <% end %>
+          </dd>
+        </div>
+        <div class="dashboard-row">
+          <dt class="ui-muted">Last fetched</dt>
+          <dd>
+            <%= if @feed_view.feed.last_fetched_at do %>
+              {Calendar.strftime(@feed_view.feed.last_fetched_at, "%Y-%m-%d %H:%M UTC")}
+            <% else %>
+              never
+            <% end %>
+          </dd>
+        </div>
+        <div :if={@feed_view.feed.last_error} class="dashboard-row">
+          <dt class="ui-muted">Last error</dt>
+          <dd class="ui-danger">
+            {Dashboard.fetch_error_label(@feed_view.feed.last_error)}
+            {if @feed_view.feed.last_error_at,
+              do: " · " <> Calendar.strftime(@feed_view.feed.last_error_at, "%Y-%m-%d %H:%M UTC")}
+          </dd>
+        </div>
+      </dl>
+    </section>
+
+    <section aria-labelledby="feed-rules-heading">
+      <h3 id="feed-rules-heading" class="text-xl font-bold tracking-tight">Routing rules</h3>
+      <p class="ui-muted text-sm">Entries that match no rules post to General.</p>
+
+      <ul :if={@feed_view.rules != []} id="feed-rules" class="grid gap-2.5">
+        <li :for={rule <- @feed_view.rules} class="dashboard-rule">
+          <.form
+            for={@rule_form}
+            id={"update-rule-#{rule.id}"}
+            phx-submit="update_rule"
+            class="dashboard-form"
+          >
+            <.input type="hidden" name="rule_id" value={rule.id} />
+            <.input
+              field={@rule_form[:topic_id]}
+              id={"rule-#{rule.id}-topic"}
+              type="select"
+              label="Topic"
+              value={rule.topic_id}
+              options={topic_options(@feed_view.topics)}
+            />
+            <.input
+              field={@rule_form[:match_kind]}
+              id={"rule-#{rule.id}-kind"}
+              type="select"
+              label="Match"
+              value={rule.match_kind}
+              options={match_options()}
+            />
+            <.input
+              field={@rule_form[:match_text]}
+              id={"rule-#{rule.id}-filter"}
+              type="text"
+              label="Filter"
+              maxlength="255"
+              value={rule.match_text}
+              placeholder="Release"
+            />
+            <button class="ui-button">Save</button>
+            <button
+              id={"delete-rule-#{rule.id}"}
+              type="button"
+              class="ui-button ui-button-quiet ui-danger"
+              phx-click="delete_rule"
+              phx-value-rule_id={rule.id}
+              data-confirm="Delete this rule?"
+            >
+              Delete
+            </button>
+          </.form>
+        </li>
+      </ul>
+      <p :if={@feed_view.rules == []} class="ui-muted text-sm">
+        No rules — this feed posts to General.
+      </p>
+
+      <.form
+        for={@rule_form}
+        id="create-rule-form"
+        phx-submit="create_rule"
+        class="dashboard-form dashboard-form-divider"
+      >
+        <.input
+          field={@rule_form[:topic_id]}
+          id="new-rule-topic"
+          type="select"
+          label="New rule → topic"
+          options={topic_options(@feed_view.topics)}
+        />
+        <.input
+          field={@rule_form[:match_kind]}
+          id="new-rule-kind"
+          type="select"
+          label="Match"
+          options={match_options()}
+        />
+        <.input
+          field={@rule_form[:match_text]}
+          id="new-rule-filter"
+          type="text"
+          label="Filter"
+          maxlength="255"
+          placeholder="Release"
+        />
+        <button class="ui-button">Add rule</button>
+      </.form>
+    </section>
+
+    <section aria-labelledby="feed-entries-heading">
+      <h3 id="feed-entries-heading" class="text-xl font-bold tracking-tight">Latest entries</h3>
+      <p :if={@feed_view.entries == []} class="ui-muted text-sm">No entries yet.</p>
+      <ul :if={@feed_view.entries != []} id="feed-entries" class="dashboard-items grid gap-2.5">
+        <li :for={entry <- @feed_view.entries} class="dashboard-row">
+          <div class="min-w-0 flex-1 space-y-0.5 text-sm">
+            <p class="font-semibold">{entry.title || "Untitled feed entry"}</p>
+            <p class="ui-muted text-xs">
+              <%= if entry.url do %>
+                <a href={entry.url} class="ui-link break-words [overflow-wrap:anywhere]">
+                  {Dashboard.mask_url(entry.url)}
+                </a>
+              <% end %>
+              {if entry.published_at,
+                do: " · " <> Calendar.strftime(entry.published_at, "%Y-%m-%d %H:%M UTC")}
+            </p>
+          </div>
+        </li>
+      </ul>
+    </section>
+  </div>
+</Layouts.app>

@@ -1,0 +1,362 @@
+<Layouts.app flash={@flash} page={:dashboard} signed_in dashboard_access>
+  <Layouts.page_heading
+    id="forum-heading"
+    eyebrow="Telegram workspace"
+    title={if @forum, do: Dashboard.forum_label(@forum.dispatcher), else: "Forum not found"}
+    description="Topics, feeds, and integrations of this forum group."
+  >
+    <div :if={@forum && @forum.dispatcher.invite_url} class="dashboard-row">
+      <button
+        id="forum-copy-invite"
+        type="button"
+        class="ui-button"
+        phx-hook=".CopyToClipboard"
+        data-clipboard-text={@forum.dispatcher.invite_url}
+      >
+        <.icon name="hero-clipboard-document" class="size-4" /> Copy invite link
+      </button>
+    </div>
+  </Layouts.page_heading>
+
+  <nav :if={@forum} class="ui-muted text-sm" aria-label="Breadcrumb">
+    <.link navigate={~p"/dashboard"} class="ui-link">Dashboard</.link>
+    <span aria-hidden="true"> / </span>
+    <.link navigate={~p"/dashboard/forums"} class="ui-link">Forums</.link>
+    <span aria-hidden="true"> / </span>
+    <span aria-current="page">{Dashboard.forum_label(@forum.dispatcher)}</span>
+  </nav>
+
+  <div :if={is_nil(@forum)} id="forum-not-found" class="dashboard-empty ui-card">
+    <span class="ui-icon"><.icon name="hero-question-mark-circle" class="size-6" /></span>
+    <h3 class="text-lg font-bold tracking-tight">Forum not found</h3>
+    <p class="ui-muted text-sm">
+      This group is not registered, or it is not linked to your Telegram account.
+    </p>
+    <.link navigate={~p"/dashboard/forums"} class="ui-button">Back to forums</.link>
+  </div>
+
+  <div :if={@forum} class="space-y-4">
+    <div
+      :if={@new_token || @new_secret}
+      class="dashboard-notice ui-inset dashboard-row p-4"
+      id="dashboard-new-secret"
+    >
+      <.icon name="hero-exclamation-triangle" class="ui-accent size-5 shrink-0" />
+      <div class="min-w-0 flex-1 space-y-2 text-sm">
+        <p class="font-semibold">Copy this now — it will not be shown again.</p>
+        <pre
+          :if={@new_token}
+          class="dashboard-secret break-all whitespace-pre-wrap rounded-md p-2.5 text-xs"
+        >{@new_token}</pre>
+        <pre
+          :if={@new_secret}
+          class="dashboard-secret break-all whitespace-pre-wrap rounded-md p-2.5 text-xs"
+        >{@new_secret}</pre>
+      </div>
+      <button
+        id="dashboard-dismiss-secret"
+        type="button"
+        class="ui-button"
+        phx-click="dismiss_secret"
+      >Done</button>
+    </div>
+
+    <section
+      id="forum-settings"
+      class="dashboard-panel ui-inset p-4"
+      aria-labelledby="forum-settings-heading"
+    >
+      <div class="ui-panel-heading ui-accent text-sm font-bold">
+        <.icon name="hero-information-circle" class="size-5" />
+        <h4 class="text-[color:var(--ui-text)]" id="forum-settings-heading">Forum settings</h4>
+      </div>
+      <.form
+        for={@forum_form}
+        id="update-forum-form"
+        phx-submit="update_forum"
+        class="dashboard-form"
+      >
+        <.input
+          field={@forum_form[:title]}
+          id="forum-title"
+          type="text"
+          label="Forum name"
+          maxlength="128"
+          value={@forum.dispatcher.title}
+          placeholder="Release team"
+        />
+        <.input
+          field={@forum_form[:invite_url]}
+          id="forum-invite-url"
+          type="text"
+          label="Invite link"
+          value={@forum.dispatcher.invite_url}
+          placeholder="https://t.me/+Zgsh…"
+        />
+        <button class="ui-button">Save forum</button>
+      </.form>
+      <p class="ui-muted text-xs">
+        Telegram deliveries: {telegram_line(@forum.telegram)}
+      </p>
+    </section>
+
+    <section aria-labelledby="forum-topics-heading">
+      <h3 id="forum-topics-heading" class="text-xl font-bold tracking-tight">Topics</h3>
+      <ul
+        :if={@forum.topics != []}
+        id="forum-topics"
+        class="dashboard-topics flex flex-wrap gap-1.5"
+        aria-label="Forum topics"
+      >
+        <li :for={topic <- @forum.topics} title={"topic ##{topic.id}"}>
+          <.icon name="hero-hashtag" class="size-3.5 shrink-0" />
+          <span>{topic.name}</span>
+          <span class="ui-muted text-xs">
+            {if topic.telegram_thread_id,
+              do: "thread #{topic.telegram_thread_id}",
+              else: "General"}
+          </span>
+        </li>
+      </ul>
+      <p :if={@forum.topics == []} class="ui-muted text-sm">No topics yet.</p>
+    </section>
+
+    <section
+      id="forum-feeds"
+      class="dashboard-panel ui-inset p-4"
+      aria-labelledby="forum-feeds-heading"
+    >
+      <div class="ui-panel-heading ui-accent text-sm font-bold">
+        <.icon name="hero-rss" class="size-5" />
+        <h4 class="text-[color:var(--ui-text)]" id="forum-feeds-heading">Feeds</h4>
+      </div>
+      <p class="ui-muted text-xs">Open a feed to manage its routing rules and recent entries.</p>
+
+      <p :if={@forum.sources == []} class="ui-muted text-sm">
+        No feeds yet. Add one below with its RSS, Atom, or HTML index URL.
+      </p>
+
+      <ul class="grid gap-2.5">
+        <li
+          :for={source <- @forum.sources}
+          id={"source-#{source.id}"}
+          class="ui-card dashboard-card flex items-center gap-2 p-3"
+        >
+          <.link
+            id={"feed-link-#{source.feed_id}"}
+            navigate={
+              ~p"/dashboard/forums/#{@forum.dispatcher.forum_chat_id}/feeds/#{source.feed_id}"
+            }
+            class="dashboard-card-stretch flex min-w-0 flex-1 items-center gap-2.5"
+            aria-label={"Feed #{source.feed_id}"}
+          >
+            <div class="min-w-0 flex-1 space-y-1">
+              <p class="break-words [overflow-wrap:anywhere] text-sm font-semibold">
+                <span class="ui-muted font-mono text-xs">#{source.feed_id}</span>
+                {Dashboard.mask_url(source.feed.url)}
+              </p>
+              <p class="ui-muted text-xs">
+                {source.feed.source_type == "index" && "HTML index"}
+                {if source.feed.last_fetched_at,
+                  do:
+                    " · Fetched " <>
+                      Calendar.strftime(source.feed.last_fetched_at, "%Y-%m-%d %H:%M UTC"),
+                  else: " · Never fetched"}
+              </p>
+              <p :if={source.feed.last_error} class="ui-danger text-xs">
+                Last fetch failed: {Dashboard.fetch_error_label(source.feed.last_error)}
+                {if source.feed.last_error_at,
+                  do: " · " <> Calendar.strftime(source.feed.last_error_at, "%Y-%m-%d %H:%M UTC")}
+              </p>
+            </div>
+          </.link>
+
+          <button
+            id={"remove-feed-#{source.id}"}
+            type="button"
+            class="ui-button ui-button-quiet ui-danger dashboard-card-action shrink-0"
+            phx-click="remove_feed"
+            phx-value-feed_id={source.feed_id}
+            data-confirm="Remove this feed and all its routing rules?"
+          >
+            Remove feed
+          </button>
+        </li>
+      </ul>
+
+      <.form
+        for={@feed_form}
+        id="add-feed-form"
+        phx-submit="add_feed"
+        class="dashboard-form dashboard-form-divider"
+      >
+        <.input
+          field={@feed_form[:url]}
+          id="feed-url"
+          type="url"
+          label="Feed URL"
+          required
+          placeholder="https://example.org/feed.xml"
+        />
+        <.input
+          field={@feed_form[:source_type]}
+          id="feed-source-type"
+          type="select"
+          label="Source type"
+          options={source_type_options()}
+          value="feed"
+        />
+        <.input
+          field={@feed_form[:link_selector]}
+          id="feed-link-selector"
+          type="text"
+          label="Link selector (index pages)"
+          maxlength="500"
+          placeholder="main a"
+        />
+        <.input
+          field={@feed_form[:link_template]}
+          id="feed-link-template"
+          type="text"
+          label="Link template (optional)"
+          maxlength="2048"
+          placeholder="https://unwall.app/%{url}"
+        />
+        <button class="ui-button ui-button-primary">
+          <.icon name="hero-plus" class="size-4" /> Follow feed
+        </button>
+      </.form>
+    </section>
+
+    <div class="dashboard-forum-grid">
+      <section
+        id="forum-webhooks"
+        class="dashboard-panel ui-inset p-4"
+        aria-labelledby="forum-webhooks-heading"
+      >
+        <div class="ui-panel-heading ui-accent text-sm font-bold">
+          <.icon name="hero-arrow-path-rounded-square" class="size-5" />
+          <h4 class="text-[color:var(--ui-text)]" id="forum-webhooks-heading">Webhooks</h4>
+        </div>
+        <p :if={@forum.subscriptions == []} class="ui-muted text-sm">No webhooks yet.</p>
+        <ul :if={@forum.subscriptions != []} class="dashboard-items grid gap-2.5">
+          <li :for={subscription <- @forum.subscriptions} class="dashboard-row">
+            <div class="min-w-0 flex-1 space-y-1 text-xs">
+              <p class="break-words [overflow-wrap:anywhere] text-sm font-semibold">
+                {subscription.url}
+              </p>
+              <p class="ui-muted">
+                Topic #{subscription.topic_id} ·
+                <span class="dashboard-tag ui-accent">{subscription.state}</span>
+              </p>
+              <p class="ui-muted">
+                {webhook_line(Map.get(@forum.webhook_deliveries, subscription.id))}
+              </p>
+            </div>
+            <button
+              id={"revoke-subscription-#{subscription.id}"}
+              type="button"
+              class="ui-button ui-button-quiet ui-danger"
+              phx-click="revoke_subscription"
+              phx-value-id={subscription.id}
+              data-confirm="Remove this webhook?"
+            >
+              Remove
+            </button>
+          </li>
+        </ul>
+
+        <.form
+          for={@webhook_form}
+          id="add-webhook-form"
+          phx-submit="subscribe"
+          class="dashboard-form dashboard-form-divider"
+        >
+          <.input
+            field={@webhook_form[:topic_id]}
+            id="webhook-topic"
+            type="select"
+            label="Topic"
+            options={topic_options(@forum.topics)}
+          />
+          <.input
+            field={@webhook_form[:url]}
+            id="webhook-url"
+            type="url"
+            label="HTTPS callback"
+            required
+            placeholder="https://agent.example/hooks/releases"
+          />
+          <button class="ui-button">Add webhook</button>
+        </.form>
+      </section>
+
+      <section
+        id="forum-tokens"
+        class="dashboard-panel ui-inset p-4"
+        aria-labelledby="forum-tokens-heading"
+      >
+        <div class="ui-panel-heading ui-accent text-sm font-bold">
+          <.icon name="hero-key" class="size-5" />
+          <h4 class="text-[color:var(--ui-text)]" id="forum-tokens-heading">API tokens</h4>
+        </div>
+        <p :if={@forum.tokens == []} class="ui-muted text-sm">No tokens yet.</p>
+        <ul :if={@forum.tokens != []} class="dashboard-items grid gap-2.5">
+          <li :for={token <- @forum.tokens} class="dashboard-row">
+            <div class="min-w-0 flex-1 space-y-1 text-xs">
+              <p class="break-words [overflow-wrap:anywhere] text-sm font-semibold">
+                {token.name}
+              </p>
+              <p class="ui-muted">
+                Created {Calendar.strftime(token.inserted_at, "%Y-%m-%d")}
+                <span
+                  :if={token.revoked_at}
+                  class="dashboard-tag ui-accent ui-danger"
+                >revoked</span>
+              </p>
+            </div>
+            <button
+              :if={is_nil(token.revoked_at)}
+              id={"revoke-token-#{token.id}"}
+              type="button"
+              class="ui-button ui-button-quiet ui-danger"
+              phx-click="revoke_token"
+              phx-value-id={token.id}
+              data-confirm="Revoke this token?"
+            >
+              Revoke
+            </button>
+          </li>
+        </ul>
+
+        <.form
+          for={@token_form}
+          id="issue-token-form"
+          phx-submit="issue_token"
+          class="dashboard-form dashboard-form-divider"
+        >
+          <.input
+            field={@token_form[:name]}
+            id="token-name"
+            type="text"
+            label="Token name"
+            maxlength="80"
+            placeholder="release agent"
+          />
+          <button class="ui-button">Create token</button>
+        </.form>
+      </section>
+    </div>
+  </div>
+
+  <script :type={Phoenix.LiveView.ColocatedHook} name=".CopyToClipboard">
+    export default {
+      mounted() {
+        this.el.addEventListener("click", () => {
+          const text = this.el.dataset.clipboardText
+          if (navigator.clipboard) navigator.clipboard.writeText(text)
+        })
+      }
+    }
+  </script>
+</Layouts.app>

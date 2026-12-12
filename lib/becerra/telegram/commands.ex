@@ -35,16 +35,16 @@ defmodule Becerra.Telegram.Commands do
   end
 
   defp run(client, %{"command" => "rules", "forum" => true} = command) do
-    with {:ok, dispatcher} <-
-           authorized_dispatcher(client, command["chat_id"], command["actor_id"]) do
-      {:ok, rules_text(dispatcher)}
+    case authorized_dispatcher(client, command["chat_id"], command["actor_id"]) do
+      {:ok, dispatcher} -> {:ok, rules_text(dispatcher)}
+      {:error, reason} -> {:error, reason}
     end
   end
 
   defp run(client, %{"command" => "list_feeds", "forum" => true} = command) do
-    with {:ok, dispatcher} <-
-           authorized_dispatcher(client, command["chat_id"], command["actor_id"]) do
-      {:ok, feeds_text(dispatcher)}
+    case authorized_dispatcher(client, command["chat_id"], command["actor_id"]) do
+      {:ok, dispatcher} -> {:ok, feeds_text(dispatcher)}
+      {:error, reason} -> {:error, reason}
     end
   end
 
@@ -52,8 +52,9 @@ defmodule Becerra.Telegram.Commands do
     do: {:error, :forum_only}
 
   defp run(_client, %{"command" => "status", "actor_id" => actor}) do
-    with :ok <- require_owner(actor) do
-      {:ok, status_text(Becerra.Status.summary(), Becerra.Status.failing_feeds(3))}
+    case require_owner(actor) do
+      :ok -> {:ok, status_text(Becerra.Status.summary(), Becerra.Status.failing_feeds(3))}
+      {:error, reason} -> {:error, reason}
     end
   end
 
@@ -80,12 +81,13 @@ defmodule Becerra.Telegram.Commands do
          "command" => "register",
          "forum" => true,
          "chat_id" => id,
-         "actor_id" => actor
+         "actor_id" => actor,
+         "chat" => chat
        }) do
     with :ok <- check_forum(client, id),
          :ok <- check_bot_permissions(client, id),
          :ok <- check_admin(client, id, actor),
-         {:ok, _dispatcher} <- ensure_dispatcher(id, actor) do
+         {:ok, _dispatcher} <- ensure_dispatcher(id, actor, chat["title"]) do
       {:ok,
        gettext(
          "✅ Forum registered! Send /subscribe in the topic where you want the feed to post."
@@ -375,12 +377,11 @@ defmodule Becerra.Telegram.Commands do
   end
 
   def authorized_dispatcher(client, chat_id, actor) do
-    case Dispatch.get_dispatcher(chat_id) do
-      nil ->
-        {:error, :unregistered_group}
-
-      dispatcher ->
-        with :ok <- check_admin(client, chat_id, actor), do: {:ok, dispatcher}
+    with %NotificationDispatcher{} = dispatcher <- Dispatch.get_dispatcher(chat_id),
+         :ok <- check_admin(client, chat_id, actor) do
+      {:ok, dispatcher}
+    else
+      failure -> dispatcher_failure(failure)
     end
   end
 
@@ -398,10 +399,15 @@ defmodule Becerra.Telegram.Commands do
            ExGram.get_chat_member(chat_id, bot_id, client) do
       :ok
     else
-      {:ok, _member} -> {:error, :bot_permissions}
-      error -> error
+      failure -> bot_permission_failure(failure)
     end
   end
+
+  defp dispatcher_failure(nil), do: {:error, :unregistered_group}
+  defp dispatcher_failure({:error, reason}), do: {:error, reason}
+
+  defp bot_permission_failure({:ok, _member}), do: {:error, :bot_permissions}
+  defp bot_permission_failure(error), do: error
 
   defp check_admin(client, chat_id, actor) do
     case ExGram.get_chat_member(chat_id, actor, client) do
@@ -420,11 +426,28 @@ defmodule Becerra.Telegram.Commands do
     end
   end
 
-  defp ensure_dispatcher(chat_id, actor) do
+  defp ensure_dispatcher(chat_id, actor, title) do
     case Dispatch.get_dispatcher(chat_id) do
-      nil -> Dispatch.register_dispatcher(%{forum_chat_id: chat_id, owner_telegram_id: actor})
-      dispatcher -> {:ok, dispatcher}
+      nil ->
+        Dispatch.register_dispatcher(%{
+          forum_chat_id: chat_id,
+          owner_telegram_id: actor,
+          title: title
+        })
+
+      dispatcher ->
+        sync_dispatcher_title(dispatcher, title)
     end
+  end
+
+  # Fills an empty title from Telegram; a dashboard-set name always wins.
+  defp sync_dispatcher_title(%{title: title} = dispatcher, _title) when is_binary(title),
+    do: {:ok, dispatcher}
+
+  defp sync_dispatcher_title(dispatcher, nil), do: {:ok, dispatcher}
+
+  defp sync_dispatcher_title(dispatcher, title) do
+    Dispatch.update_dispatcher(dispatcher, %{title: title})
   end
 
   defp subscription_topic(dispatcher, %{"forum" => true, "thread_id" => thread_id})

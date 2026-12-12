@@ -25,6 +25,7 @@ defmodule Becerra.Telegram.CommandsTest do
     assert Commands.execute(client, forum_command("register")) =~ "Forum registered"
     dispatcher = Dispatch.get_dispatcher(-1001)
     assert dispatcher.owner_telegram_id == 42
+    assert dispatcher.title == "Release team"
 
     assert Commands.execute(client, %{
              "command" => "subscribe",
@@ -95,7 +96,8 @@ defmodule Becerra.Telegram.CommandsTest do
       "chat_id" => -1001,
       "actor_id" => 42,
       "forum" => true,
-      "thread_id" => thread_id
+      "thread_id" => thread_id,
+      "chat" => %{"id" => -1001, "type" => "supergroup", "title" => "Release team"}
     }
   end
 end

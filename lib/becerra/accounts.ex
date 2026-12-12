@@ -76,23 +76,32 @@ defmodule Becerra.Accounts do
   """
   def upsert_from_telegram(claims) do
     with {:ok, telegram_id} <- telegram_id(claims),
-         true <- Authorization.actor_allowed?(telegram_id) do
-      case get_by_telegram_id(telegram_id) do
-        %User{} = user ->
-          {:ok, user}
-
-        nil ->
-          %User{}
-          |> User.telegram_changeset(%{
-            name: display_name(claims, telegram_id),
-            username: available_username(claims),
-            telegram_user_id: telegram_id
-          })
-          |> Repo.insert()
-      end
+         :ok <- require_actor_allowed(telegram_id) do
+      find_or_create_user(claims, telegram_id)
     else
-      false -> {:error, :telegram_not_authorized}
       {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp require_actor_allowed(telegram_id) do
+    if Authorization.actor_allowed?(telegram_id),
+      do: :ok,
+      else: {:error, :telegram_not_authorized}
+  end
+
+  defp find_or_create_user(claims, telegram_id) do
+    case get_by_telegram_id(telegram_id) do
+      %User{} = user ->
+        {:ok, user}
+
+      nil ->
+        %User{}
+        |> User.telegram_changeset(%{
+          name: display_name(claims, telegram_id),
+          username: available_username(claims),
+          telegram_user_id: telegram_id
+        })
+        |> Repo.insert()
     end
   end
 
@@ -143,7 +152,7 @@ defmodule Becerra.Accounts do
         do: base,
         else: String.slice(base, 0, 26) <> "_" <> random_suffix()
 
-    if Repo.exists?(from u in User, where: u.username == ^candidate),
+    if User |> where([u], u.username == ^candidate) |> Repo.exists?(),
       do: first_available(base, attempt + 1),
       else: candidate
   end

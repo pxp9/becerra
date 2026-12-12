@@ -148,12 +148,12 @@ defmodule BecerraWeb.AuthTest do
     {:ok, _} = Accounts.link_telegram(Accounts.get_by_username("pepe"), 42)
     conn = sign_in(conn, "pepe", "twelve chars!")
 
-    {:ok, view, html} = live(conn, ~p"/dashboard")
+    {:ok, view, html} = live(conn, ~p"/dashboard/forums/#{dispatcher.forum_chat_id}")
     assert html =~ "Forum"
 
     html =
       view
-      |> form("form[phx-submit=issue_token]", %{"name" => "agent"})
+      |> form("#issue-token-form", %{"name" => "agent"})
       |> render_submit()
 
     assert html =~ "Copy this now"
@@ -162,7 +162,7 @@ defmodule BecerraWeb.AuthTest do
 
     html =
       view
-      |> form("form[phx-submit=subscribe]", %{
+      |> form("#add-webhook-form", %{
         "topic_id" => to_string(Becerra.Dispatch.get_topic(dispatcher, nil).id),
         "url" => "https://agent.example/hooks"
       })

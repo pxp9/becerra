@@ -43,19 +43,17 @@ defmodule Becerra.DispatcherTokens do
   def authenticate(_token), do: :error
 
   def list(%NotificationDispatcher{id: id}) do
-    Repo.all(from t in DispatcherToken, where: t.dispatcher_id == ^id, order_by: [desc: t.id])
+    DispatcherToken
+    |> where([t], t.dispatcher_id == ^id)
+    |> order_by([t], desc: t.id)
+    |> Repo.all()
   end
 
   def revoke(%NotificationDispatcher{id: id}, token_id) do
     {count, _} =
-      Repo.update_all(
-        from(t in DispatcherToken,
-          where:
-            t.id == ^token_id and t.dispatcher_id == ^id and
-              is_nil(t.revoked_at)
-        ),
-        set: [revoked_at: DateTime.utc_now(:microsecond)]
-      )
+      DispatcherToken
+      |> where([t], t.id == ^token_id and t.dispatcher_id == ^id and is_nil(t.revoked_at))
+      |> Repo.update_all(set: [revoked_at: DateTime.utc_now(:microsecond)])
 
     if count == 1, do: {:ok, :revoked}, else: {:error, :not_found}
   end

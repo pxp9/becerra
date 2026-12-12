@@ -43,13 +43,15 @@ config :becerra, Oban,
     telegram_admin: 1,
     telegram_schedules: 1,
     telegram_deliveries: 1,
-    webhooks: 5
+    webhooks: 5,
+    dispatches: 1
   ],
   plugins: [
     {Oban.Plugins.Cron,
      crontab: [
        {"* * * * *", Becerra.Feeds.SchedulePolls},
-       {"* * * * *", Becerra.Telegram.ScheduleDeliveries}
+       {"* * * * *", Becerra.Telegram.ScheduleDeliveries},
+       {"0 * * * *", Becerra.Dispatch.RefreshForumTitles}
      ]},
     {Oban.Lifeline, rescue_after: {5, :minutes}},
     {Oban.Plugins.Pruner, max_age: 7 * 24 * 60 * 60}

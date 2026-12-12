@@ -55,6 +55,51 @@ defmodule Becerra.Telegram.DeliveriesTest do
     assert :ok = Telegram.verify!()
   end
 
+  test "a feed link template rewrites the delivered URL but never the stored entry", ctx do
+    {:ok, feed} =
+      Feeds.create_feed(%{
+        url: "https://nytimes.example/releases.rss",
+        link_template: "https://unwall.app/%{url}"
+      })
+
+    {:ok, _source} = Dispatch.enable_feed(ctx.dispatcher, feed)
+
+    entry =
+      Repo.insert!(%Entry{
+        feed_id: feed.id,
+        fingerprint: "paywalled-1",
+        title: "Paywalled story",
+        url: "https://nytimes.example/releases/1"
+      })
+
+    event = event!(entry, Dispatch.get_topic(ctx.dispatcher, nil))
+
+    Telegram.expect(:send_message, fn %{text: text} ->
+      assert text ==
+               "Paywalled story\n\nhttps://unwall.app/https://nytimes.example/releases/1"
+
+      %{message_id: 101}
+    end)
+
+    assert :ok = Deliveries.deliver(event.id, ctx.client)
+
+    # The database keeps the canonical URL; only delivery is rewritten.
+    assert %Entry{url: "https://nytimes.example/releases/1"} = Repo.get!(Entry, entry.id)
+    assert :ok = Telegram.verify!()
+  end
+
+  test "a feed without a link template delivers the original URL unchanged", ctx do
+    event = event!(ctx.entry, Dispatch.get_topic(ctx.dispatcher, nil))
+
+    Telegram.expect(:send_message, fn %{text: text} ->
+      assert text == "Release 1\n\nhttps://example.org/releases/1\n\n03-01-2026"
+      %{message_id: 100}
+    end)
+
+    assert :ok = Deliveries.deliver(event.id, ctx.client)
+    assert :ok = Telegram.verify!()
+  end
+
   test "does not resend an uncertain delivery", ctx do
     event = event!(ctx.entry, Dispatch.get_topic(ctx.dispatcher, nil))
     Telegram.expect(:send_message, {:error, %ExGram.Error{code: :response_status_not_match}})
@@ -99,6 +144,15 @@ defmodule Becerra.Telegram.DeliveriesTest do
              Repo.get_by!(Delivery, topic_event_id: event.id)
 
     refute event.id in Deliveries.pending_ids(100)
+  end
+
+  test "notifies dashboard stats subscribers when a delivery completes", ctx do
+    Becerra.Stats.subscribe()
+    event = event!(ctx.entry, Dispatch.get_topic(ctx.dispatcher, nil))
+    Telegram.expect(:send_message, fn %{text: _text} -> %{message_id: 100} end)
+
+    assert :ok = Deliveries.deliver(event.id, ctx.client)
+    assert_receive :stats_changed, 1_000
   end
 
   defp event!(entry, topic) do

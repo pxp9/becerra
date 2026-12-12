@@ -39,15 +39,12 @@ defmodule Becerra.Mcp do
 
   def handle(%{"method" => "tools/call", "params" => params}, dispatcher)
       when is_map(params) do
-    case {params["name"], params["arguments"] || %{}} do
-      {name, args} when is_binary(name) and is_map(args) ->
-        case Tools.call(dispatcher, name, args) do
-          {:ok, result} -> {:ok, text_result(result, false)}
-          {:error, message} -> {:ok, text_result(%{error: message}, true)}
-        end
-
-      _invalid ->
-        {:error, -32_602, "Invalid tools/call params"}
+    with {name, args} when is_binary(name) and is_map(args) <-
+           {params["name"], params["arguments"] || %{}},
+         {:ok, result} <- Tools.call(dispatcher, name, args) do
+      {:ok, text_result(result, false)}
+    else
+      failure -> tool_call_failure(failure)
     end
   end
 
@@ -56,6 +53,9 @@ defmodule Becerra.Mcp do
   end
 
   def handle(_request, _dispatcher), do: {:error, -32_600, "Invalid Request"}
+
+  defp tool_call_failure({:error, message}), do: {:ok, text_result(%{error: message}, true)}
+  defp tool_call_failure(_invalid), do: {:error, -32_602, "Invalid tools/call params"}
 
   defp text_result(result, is_error) do
     %{

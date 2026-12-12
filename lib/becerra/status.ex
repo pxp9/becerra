@@ -12,33 +12,32 @@ defmodule Becerra.Status do
 
   def summary do
     %{
-      dispatchers: Repo.aggregate(NotificationDispatcher, :count),
-      topics: Repo.aggregate(Topic, :count),
+      dispatchers: NotificationDispatcher |> Repo.aggregate(:count),
+      topics: Topic |> Repo.aggregate(:count),
       feeds_enabled: length(Feeds.pollable_feed_ids()),
-      feeds_failing: Repo.aggregate(from(f in Feed, where: not is_nil(f.last_error)), :count),
-      entries: Repo.aggregate(Entry, :count),
+      feeds_failing: Feed |> where([f], not is_nil(f.last_error)) |> Repo.aggregate(:count),
+      entries: Entry |> Repo.aggregate(:count),
       telegram_uncertain:
-        Repo.aggregate(from(d in TelegramDelivery, where: d.state == :uncertain), :count),
+        TelegramDelivery |> where([d], d.state == :uncertain) |> Repo.aggregate(:count),
       telegram_failed:
-        Repo.aggregate(from(d in TelegramDelivery, where: d.state == :failed), :count),
+        TelegramDelivery |> where([d], d.state == :failed) |> Repo.aggregate(:count),
       telegram_pending:
-        Repo.aggregate(from(d in TelegramDelivery, where: d.state == :pending), :count),
+        TelegramDelivery |> where([d], d.state == :pending) |> Repo.aggregate(:count),
       webhooks_failed:
-        Repo.aggregate(from(d in WebhookDelivery, where: d.state == :failed), :count),
+        WebhookDelivery |> where([d], d.state == :failed) |> Repo.aggregate(:count),
       webhooks_pending:
-        Repo.aggregate(from(d in WebhookDelivery, where: d.state == :pending), :count),
-      webhook_subscriptions: Repo.aggregate(Becerra.Webhooks.Subscription, :count)
+        WebhookDelivery |> where([d], d.state == :pending) |> Repo.aggregate(:count),
+      webhook_subscriptions: Becerra.Webhooks.Subscription |> Repo.aggregate(:count)
     }
   end
 
   @doc "Feeds currently failing, newest failure first."
   def failing_feeds(limit \\ 5) do
-    Repo.all(
-      from feed in Feed,
-        where: not is_nil(feed.last_error),
-        order_by: [desc: feed.last_error_at],
-        limit: ^limit,
-        select: %{id: feed.id, error: feed.last_error, at: feed.last_error_at}
-    )
+    Feed
+    |> where([feed], not is_nil(feed.last_error))
+    |> order_by([feed], desc: feed.last_error_at)
+    |> limit(^limit)
+    |> select([feed], %{id: feed.id, error: feed.last_error, at: feed.last_error_at})
+    |> Repo.all()
   end
 end

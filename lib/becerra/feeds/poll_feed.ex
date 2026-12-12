@@ -27,13 +27,15 @@ defmodule Becerra.Feeds.PollFeed do
       # A subscription may have arrived during a conditional request that returned 304.
       if Dispatch.initial_poll_pending?(feed_id), do: {:snooze, 1}, else: :ok
     else
-      nil ->
-        :ok
-
-      {:error, reason} ->
-        :ok = Feeds.record_poll_failure(feed_id, reason)
-        {:error, reason}
+      failure -> handle_poll_failure(feed_id, failure)
     end
+  end
+
+  defp handle_poll_failure(_feed_id, nil), do: :ok
+
+  defp handle_poll_failure(feed_id, {:error, reason}) do
+    :ok = Feeds.record_poll_failure(feed_id, reason)
+    {:error, reason}
   end
 
   defp unconditional_if_pending(%Feed{} = feed) do

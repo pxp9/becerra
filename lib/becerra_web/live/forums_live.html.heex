@@ -1,0 +1,91 @@
+<Layouts.app flash={@flash} page={:dashboard} signed_in dashboard_access>
+  <Layouts.page_heading
+    id="forums-heading"
+    eyebrow="Telegram workspace"
+    title="Forum groups"
+    description="Every forum this account may manage, with its feeds and topics."
+  />
+
+  <nav class="ui-muted text-sm" aria-label="Breadcrumb">
+    <.link navigate={~p"/dashboard"} class="ui-link">Dashboard</.link>
+    <span aria-hidden="true"> / </span>
+    <span aria-current="page">Forums</span>
+  </nav>
+
+  <div :if={@forums == []} id="forums-empty" class="dashboard-empty ui-card">
+    <span class="ui-icon"><.icon name="hero-chat-bubble-left-right" class="size-6" /></span>
+    <h3 class="text-lg font-bold tracking-tight">No groups yet</h3>
+    <p class="ui-muted text-sm">
+      Add the bot to a forum as an administrator with <strong>Manage Topics</strong>,
+      then send <code>/register</code> there.
+    </p>
+  </div>
+
+  <ul id="forums-list" class="grid gap-3" aria-label="Forum groups">
+    <li
+      :for={forum <- @forums}
+      id={"forum-row-#{forum.dispatcher.id}"}
+      class="ui-card dashboard-card flex items-center gap-2 p-3"
+    >
+      <.link
+        id={"forum-link-#{forum.dispatcher.id}"}
+        navigate={~p"/dashboard/forums/#{forum.dispatcher.forum_chat_id}"}
+        class="dashboard-card-stretch flex min-w-0 flex-1 items-center gap-2.5"
+        aria-label={Dashboard.forum_label(forum.dispatcher)}
+      >
+        <span class="ui-icon"><.icon name="hero-chat-bubble-left-right" class="size-5" /></span>
+        <div class="dashboard-forum-title min-w-0 flex-1">
+          <h3 class="truncate text-lg font-bold tracking-tight">
+            {Dashboard.forum_label(forum.dispatcher)}
+          </h3>
+          <p class="ui-muted text-xs">
+            {forum.topic_count} {if forum.topic_count == 1, do: "topic", else: "topics"} · {forum.feed_count} {if forum.feed_count ==
+                                                                                                                    1,
+                                                                                                                  do:
+                                                                                                                    "feed",
+                                                                                                                  else:
+                                                                                                                    "feeds"}
+          </p>
+        </div>
+
+        <%= if forum.error_feed_count > 0 do %>
+          <p
+            id={"forum-errors-#{forum.dispatcher.id}"}
+            class="ui-danger text-xs"
+          >
+            <.icon name="hero-exclamation-triangle" class="size-4 shrink-0" />
+            {forum.error_feed_count} feed{if forum.error_feed_count == 1, do: "", else: "s"} with
+            errors
+          </p>
+        <% else %>
+          <p id={"forum-healthy-#{forum.dispatcher.id}"} class="ui-muted text-xs">
+            <.icon name="hero-check-circle" class="size-4 shrink-0" /> no fetch errors
+          </p>
+        <% end %>
+      </.link>
+
+      <button
+        :if={forum.dispatcher.invite_url}
+        id={"copy-invite-#{forum.dispatcher.id}"}
+        type="button"
+        class="ui-button dashboard-card-action shrink-0"
+        phx-hook=".CopyToClipboard"
+        data-clipboard-text={forum.dispatcher.invite_url}
+        title="Copy invite link"
+      >
+        <.icon name="hero-clipboard-document" class="size-4" /> Invite
+      </button>
+    </li>
+  </ul>
+
+  <script :type={Phoenix.LiveView.ColocatedHook} name=".CopyToClipboard">
+    export default {
+      mounted() {
+        this.el.addEventListener("click", () => {
+          const text = this.el.dataset.clipboardText
+          if (navigator.clipboard) navigator.clipboard.writeText(text)
+        })
+      }
+    }
+  </script>
+</Layouts.app>

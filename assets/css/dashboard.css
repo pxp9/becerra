@@ -34,6 +34,68 @@
   .dashboard-forum-title { flex: 1 1 10rem; min-width: 0; }
   .dashboard-row { display: flex; flex-wrap: wrap; align-items: start; gap: 0.625rem; }
 
+  /* Fully clickable card: the anchor itself is the card. */
+  .dashboard-card-link {
+    display: grid;
+    gap: 0.75rem;
+    padding: clamp(0.875rem, 2vw, 1.5rem);
+    color: inherit;
+    text-decoration: none;
+    transition:
+      border-color 0.15s ease,
+      box-shadow 0.15s ease,
+      transform 0.15s ease;
+  }
+
+  .dashboard-card-link:hover {
+    border-color: var(--ui-action);
+    box-shadow: 0 4px 10px #49251814, 0 14px 30px #49251812;
+    transform: translateY(-2px);
+  }
+
+  .dashboard-card-link:focus-visible {
+    outline: 2px solid var(--ui-action);
+    outline-offset: 2px;
+  }
+
+  /* Stretched-link card: whole card navigates, action buttons stay clickable. */
+  .dashboard-card {
+    position: relative;
+    transition:
+      border-color 0.15s ease,
+      box-shadow 0.15s ease,
+      transform 0.15s ease;
+  }
+
+  .dashboard-card:hover {
+    border-color: var(--ui-action);
+    box-shadow: 0 4px 10px #49251814, 0 14px 30px #49251812;
+    transform: translateY(-2px);
+  }
+
+  .dashboard-card-stretch {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .dashboard-card-stretch::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: var(--ui-radius);
+  }
+
+  .dashboard-card-stretch:focus-visible::after {
+    outline: 2px solid var(--ui-action);
+    outline-offset: 2px;
+  }
+
+  .dashboard-card-action {
+    position: relative;
+    z-index: 2;
+  }
+
   .dashboard-delivery, .dashboard-topics li {
     display: flex;
     align-items: center;

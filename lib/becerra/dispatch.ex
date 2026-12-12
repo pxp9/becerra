@@ -30,33 +30,51 @@ defmodule Becerra.Dispatch do
 
   def get_dispatcher(chat_id), do: Repo.get_by(NotificationDispatcher, forum_chat_id: chat_id)
 
+  @doc "Updates dashboard-editable dispatcher fields, such as its title or invite link."
+  def update_dispatcher(%NotificationDispatcher{} = dispatcher, attrs) do
+    dispatcher
+    |> NotificationDispatcher.changeset(attrs)
+    |> Repo.update()
+  end
+
   def list_owned_dispatchers(owner_id) do
-    Repo.all(
-      from d in NotificationDispatcher, where: d.owner_telegram_id == ^owner_id, order_by: d.id
-    )
+    NotificationDispatcher
+    |> where([d], d.owner_telegram_id == ^owner_id)
+    |> order_by([d], d.id)
+    |> Repo.all()
+  end
+
+  @doc "Every registered dispatcher, regardless of owner."
+  def all_dispatchers do
+    NotificationDispatcher |> order_by([d], d.id) |> Repo.all()
   end
 
   @doc "Dispatchers visible to actor: every dispatcher for the instance owner, otherwise their own."
   def list_managed_dispatchers(actor_id) do
-    query = from d in NotificationDispatcher, order_by: d.id, limit: 100
+    query =
+      NotificationDispatcher
+      |> order_by([d], d.id)
+      |> limit(100)
 
     if Becerra.Authorization.owner?(actor_id),
-      do: Repo.all(query),
-      else: Repo.all(from d in query, where: d.owner_telegram_id == ^actor_id)
+      do: query |> Repo.all(),
+      else: query |> where([d], d.owner_telegram_id == ^actor_id) |> Repo.all()
   end
 
   def list_topics(%NotificationDispatcher{id: id}) do
-    Repo.all(from topic in Topic, where: topic.dispatcher_id == ^id, order_by: topic.id)
+    Topic
+    |> where([topic], topic.dispatcher_id == ^id)
+    |> order_by([topic], topic.id)
+    |> Repo.all()
   end
 
   def list_sources(%NotificationDispatcher{id: id}, limit) do
-    Repo.all(
-      from source in DispatcherFeed,
-        where: source.dispatcher_id == ^id,
-        order_by: source.feed_id,
-        preload: :feed,
-        limit: ^limit
-    )
+    DispatcherFeed
+    |> where([source], source.dispatcher_id == ^id)
+    |> order_by([source], source.feed_id)
+    |> preload(:feed)
+    |> limit(^limit)
+    |> Repo.all()
   end
 
   def get_source(%NotificationDispatcher{id: id}, feed_id) do
@@ -64,7 +82,9 @@ defmodule Becerra.Dispatch do
   end
 
   def get_topic(%NotificationDispatcher{id: id}, thread_id) when thread_id in [nil, 1] do
-    Repo.one(from t in Topic, where: t.dispatcher_id == ^id and is_nil(t.telegram_thread_id))
+    Topic
+    |> where([t], t.dispatcher_id == ^id and is_nil(t.telegram_thread_id))
+    |> Repo.one()
   end
 
   def get_topic(%NotificationDispatcher{id: id}, thread_id) do
@@ -148,10 +168,9 @@ defmodule Becerra.Dispatch do
   end
 
   def initial_poll_pending?(feed_id) do
-    Repo.exists?(
-      from source in DispatcherFeed,
-        where: source.feed_id == ^feed_id and not is_nil(source.initial_pending_at)
-    )
+    DispatcherFeed
+    |> where([source], source.feed_id == ^feed_id and not is_nil(source.initial_pending_at))
+    |> Repo.exists?()
   end
 
   defp insert_enabled_source(dispatcher_id, feed_id) do
@@ -164,20 +183,18 @@ defmodule Becerra.Dispatch do
   @doc "Stops polling a feed for this dispatcher; its routing rules cascade away."
   def disable_feed(%NotificationDispatcher{id: dispatcher_id}, feed_id) do
     {count, _} =
-      Repo.delete_all(
-        from source in DispatcherFeed,
-          where: source.dispatcher_id == ^dispatcher_id and source.feed_id == ^feed_id
-      )
+      DispatcherFeed
+      |> where([source], source.dispatcher_id == ^dispatcher_id and source.feed_id == ^feed_id)
+      |> Repo.delete_all()
 
     if count > 0, do: {:ok, :removed}, else: {:error, :not_found}
   end
 
   def list_rules(%NotificationDispatcher{id: dispatcher_id}) do
-    Repo.all(
-      from rule in RoutingRule,
-        where: rule.dispatcher_id == ^dispatcher_id,
-        order_by: rule.id
-    )
+    RoutingRule
+    |> where([rule], rule.dispatcher_id == ^dispatcher_id)
+    |> order_by([rule], rule.id)
+    |> Repo.all()
   end
 
   def get_rule(%NotificationDispatcher{id: dispatcher_id}, rule_id) do
@@ -190,10 +207,9 @@ defmodule Becerra.Dispatch do
 
   def delete_rule(%NotificationDispatcher{id: dispatcher_id}, rule_id) do
     {count, _} =
-      Repo.delete_all(
-        from rule in RoutingRule,
-          where: rule.id == ^rule_id and rule.dispatcher_id == ^dispatcher_id
-      )
+      RoutingRule
+      |> where([rule], rule.id == ^rule_id and rule.dispatcher_id == ^dispatcher_id)
+      |> Repo.delete_all()
 
     if count > 0, do: {:ok, :deleted}, else: {:error, :not_found}
   end
@@ -243,9 +259,9 @@ defmodule Becerra.Dispatch do
 
     pending_ids = for source <- sources, source.initial_pending_at, do: source.id
 
-    Repo.update_all(from(source in DispatcherFeed, where: source.id in ^pending_ids),
-      set: [initial_pending_at: nil]
-    )
+    DispatcherFeed
+    |> where([source], source.id in ^pending_ids)
+    |> Repo.update_all(set: [initial_pending_at: nil])
 
     :ok
   end
@@ -280,7 +296,7 @@ defmodule Becerra.Dispatch do
   end
 
   defp routing_preloads do
-    general_topics = from(topic in Topic, where: is_nil(topic.telegram_thread_id))
+    general_topics = Topic |> where([topic], is_nil(topic.telegram_thread_id))
     [routing_rules: :topic, dispatcher: [topics: general_topics]]
   end
 

@@ -16,9 +16,14 @@ defmodule Becerra.Feeds do
 
   def create_feed(attrs), do: %Feed{} |> Feed.changeset(attrs) |> Repo.insert()
 
-  def get_or_create_feed(url) do
+  def get_or_create_feed(url, attrs \\ %{}) do
+    attrs =
+      attrs
+      |> Map.take(["source_type", "link_selector", "link_template"])
+      |> Map.put("url", url)
+
     %Feed{}
-    |> Feed.changeset(%{url: url})
+    |> Feed.changeset(attrs)
     |> Repo.insert(on_conflict: :nothing, conflict_target: :url)
     |> case do
       {:ok, %Feed{id: nil, url: url}} -> {:ok, Repo.get_by!(Feed, url: url)}
@@ -46,11 +51,13 @@ defmodule Becerra.Feeds do
   def record_poll_failure(feed_id, reason) do
     now = DateTime.utc_now(:microsecond)
 
-    Repo.update_all(
-      from(feed in Feed, where: feed.id == ^feed_id),
+    Feed
+    |> where([feed], feed.id == ^feed_id)
+    |> Repo.update_all(
       set: [last_error: encode_reason(reason), last_error_at: now, updated_at: now]
     )
 
+    Becerra.Stats.notify_changed()
     :ok
   rescue
     _error -> :ok
@@ -67,10 +74,10 @@ defmodule Becerra.Feeds do
     cutoff = DateTime.add(now, @schedule_lookahead - @poll_interval, :second)
 
     pending =
-      from source in DispatcherFeed,
-        where: not is_nil(source.initial_pending_at),
-        distinct: true,
-        select: %{feed_id: source.feed_id}
+      DispatcherFeed
+      |> where([source], not is_nil(source.initial_pending_at))
+      |> distinct(true)
+      |> select([source], %{feed_id: source.feed_id})
 
     enabled_feeds()
     |> join(:left, [feed], source in subquery(pending), on: source.feed_id == feed.id)
@@ -98,21 +105,24 @@ defmodule Becerra.Feeds do
   entries. Both are queued from oldest to newest.
   """
   def record_poll(%Feed{id: id, last_fetched_at: previous_poll}, response) do
-    Repo.transact(fn ->
-      case locked_feed(id) do
-        %Feed{last_fetched_at: ^previous_poll} = feed ->
-          persist_response(feed, response, DateTime.utc_now(:microsecond))
+    result =
+      Repo.transact(fn ->
+        case locked_feed(id) do
+          %Feed{last_fetched_at: ^previous_poll} = feed ->
+            persist_response(feed, response, DateTime.utc_now(:microsecond))
 
-        _deleted_or_polled_again ->
-          {:ok, :skipped}
-      end
-    end)
+          _deleted_or_polled_again ->
+            {:ok, :skipped}
+        end
+      end)
+
+    if result != {:ok, :skipped}, do: Becerra.Stats.notify_changed()
+    result
   end
 
   defp enabled_feeds do
-    from feed in Feed,
-      as: :feed,
-      where: exists(from source in DispatcherFeed, where: source.feed_id == parent_as(:feed).id)
+    source_feed_ids = DispatcherFeed |> distinct(true) |> select([source], source.feed_id)
+    Feed |> where([feed], feed.id in subquery(source_feed_ids))
   end
 
   defp locked_feed(id) do

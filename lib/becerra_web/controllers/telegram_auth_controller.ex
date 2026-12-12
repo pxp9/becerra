@@ -66,18 +66,8 @@ defmodule BecerraWeb.TelegramAuthController do
       |> put_flash(:info, "Telegram account linked.")
       |> redirect(to: "/settings")
     else
-      {:error, :telegram_not_authorized} ->
-        conn |> put_flash(:error, not_authorized_message()) |> redirect(to: "/settings")
-
-      {:error, %Ecto.Changeset{}} ->
-        conn
-        |> put_flash(:error, "That Telegram account is already linked elsewhere.")
-        |> redirect(to: "/settings")
-
-      _missing ->
-        conn
-        |> put_flash(:error, "Telegram account could not be linked.")
-        |> redirect(to: "/settings")
+      reason ->
+        conn |> put_flash(:error, link_error_message(reason)) |> redirect(to: "/settings")
     end
   end
 
@@ -95,4 +85,11 @@ defmodule BecerraWeb.TelegramAuthController do
   defp not_authorized_message do
     "That Telegram account is not authorized for this instance. Send /whoami to the bot and ask the owner."
   end
+
+  defp link_error_message({:error, :telegram_not_authorized}), do: not_authorized_message()
+
+  defp link_error_message({:error, %Ecto.Changeset{}}),
+    do: "That Telegram account is already linked elsewhere."
+
+  defp link_error_message(_), do: "Telegram account could not be linked."
 end

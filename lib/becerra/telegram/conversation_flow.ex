@@ -74,14 +74,20 @@ defmodule Becerra.Telegram.ConversationFlow do
   end
 
   defp start(client, %{"forum" => true} = args, "unsubscribe") do
-    with {:ok, dispatcher} <- authorize(client, args), do: unsubscribe_prompt(args, dispatcher)
+    case authorize(client, args) do
+      {:ok, dispatcher} -> unsubscribe_prompt(args, dispatcher)
+      {:error, reason} -> {:error, reason}
+    end
   end
 
   defp start(_client, %{"forum" => false}, command) when command in ["unsubscribe", "detach"],
     do: {:reply, Commands.error_message(:forum_only)}
 
   defp start(client, %{"forum" => true} = args, "detach") do
-    with {:ok, dispatcher} <- authorize(client, args), do: detach_prompt(args, dispatcher)
+    case authorize(client, args) do
+      {:ok, dispatcher} -> detach_prompt(args, dispatcher)
+      {:error, reason} -> {:error, reason}
+    end
   end
 
   defp start(client, %{"forum" => true} = args, command) when command in ["attach", "route"] do

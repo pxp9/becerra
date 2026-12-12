@@ -179,8 +179,7 @@ defmodule Becerra.Mcp.Tools do
          {:ok, _source} <- Dispatch.enable_feed(dispatcher, feed) do
       {:ok, %{feed_id: feed.id, url: Dashboard.mask_url(feed.url)}}
     else
-      {:error, %Ecto.Changeset{}} -> {:error, "Use a full HTTP(S) feed URL."}
-      {:error, _reason} -> {:error, "Feed could not be added."}
+      {:error, reason} -> {:error, feed_error(reason)}
     end
   end
 
@@ -214,8 +213,7 @@ defmodule Becerra.Mcp.Tools do
          {:ok, rule} <- Dispatch.create_rule(source, rule_attrs(args)) do
       {:ok, %{rule_id: rule.id}}
     else
-      {:error, %Ecto.Changeset{} = changeset} -> {:error, rule_message(changeset)}
-      _missing -> {:error, "Feed or topic not found in this dispatcher."}
+      reason -> {:error, rule_failure(reason, "Feed or topic not found in this dispatcher.")}
     end
   end
 
@@ -225,8 +223,7 @@ defmodule Becerra.Mcp.Tools do
          {:ok, rule} <- Dispatch.update_rule(rule, rule_attrs(args)) do
       {:ok, %{rule_id: rule.id}}
     else
-      {:error, %Ecto.Changeset{} = changeset} -> {:error, rule_message(changeset)}
-      _missing -> {:error, "Rule not found in this dispatcher."}
+      reason -> {:error, rule_failure(reason, "Rule not found in this dispatcher.")}
     end
   end
 
@@ -315,11 +312,10 @@ defmodule Becerra.Mcp.Tools do
     dispatcher
     |> Dispatch.list_sources(100)
     |> Enum.flat_map(fn source ->
-      Becerra.Repo.all(
-        from rule in Becerra.Dispatch.RoutingRule,
-          where: rule.dispatcher_feed_id == ^source.id,
-          order_by: rule.id
-      )
+      Becerra.Dispatch.RoutingRule
+      |> where([rule], rule.dispatcher_feed_id == ^source.id)
+      |> order_by([rule], rule.id)
+      |> Becerra.Repo.all()
     end)
   end
 
@@ -337,6 +333,14 @@ defmodule Becerra.Mcp.Tools do
       nil -> "Rule not saved."
     end
   end
+
+  defp rule_failure({:error, %Ecto.Changeset{} = changeset}, _fallback),
+    do: rule_message(changeset)
+
+  defp rule_failure(_other, fallback), do: fallback
+
+  defp feed_error(%Ecto.Changeset{}), do: "Use a full HTTP(S) feed URL."
+  defp feed_error(_), do: "Feed could not be added."
 
   defp bounded_name(name) do
     case String.trim(to_string(name || "")) do

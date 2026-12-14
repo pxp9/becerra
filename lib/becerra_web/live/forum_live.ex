@@ -6,7 +6,6 @@ defmodule BecerraWeb.ForumLive do
   alias Becerra.Dashboard
   alias Becerra.Dispatch
   alias Becerra.DispatcherTokens
-  alias Becerra.Feeds
   alias Becerra.Webhooks
 
   @impl true
@@ -61,18 +60,18 @@ defmodule BecerraWeb.ForumLive do
 
   def handle_event("add_feed", params, socket) do
     with_forum(socket, fn forum ->
-      attrs =
-        params
-        |> Map.take(["url", "source_type", "link_selector", "link_template"])
+      case Dispatch.follow_feed_url(forum.dispatcher, params) do
+        {:ok, source} ->
+          {:noreply,
+           socket
+           |> put_flash(
+             :info,
+             "Following feed ##{source.feed_id}. First entries are on their way."
+           )
+           |> reload()}
 
-      with {:ok, feed} <- Feeds.get_or_create_feed(attrs["url"], attrs),
-           {:ok, _source} <- Dispatch.enable_feed(forum.dispatcher, feed) do
-        {:noreply,
-         socket
-         |> put_flash(:info, "Following feed ##{feed.id}. First entries are on their way.")
-         |> reload()}
-      else
-        {:error, reason} -> {:noreply, put_flash(socket, :error, feed_error(reason))}
+        {:error, reason} ->
+          {:noreply, put_flash(socket, :error, feed_error(reason))}
       end
     end)
   end

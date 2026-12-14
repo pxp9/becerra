@@ -40,7 +40,15 @@ msgid "System theme"
 msgstr ""
 
 #, elixir-autogen, elixir-format
+msgid "This forum no longer follows that feed. Send /link_template to pick another."
+msgstr ""
+
+#, elixir-autogen, elixir-format
 msgid "Topic %{id}"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "Try an HTTP(S) URL with %{placeholder} exactly once, or send clear or /cancel."
 msgstr ""
 
 #, elixir-autogen, elixir-format
@@ -104,7 +112,15 @@ msgid "✅ Done! Feed %{id} is enabled. I'll fetch %{feed} now and check it ever
 msgstr ""
 
 #, elixir-autogen, elixir-format
+msgid "✅ Feed #%{id} will send original links in this forum."
+msgstr ""
+
+#, elixir-autogen, elixir-format
 msgid "✅ Forum registered! Send /subscribe in the topic where you want the feed to post."
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "✅ Link template saved for feed #%{id} in this forum."
 msgstr ""
 
 #, elixir-autogen, elixir-format
@@ -128,7 +144,7 @@ msgid "🏷️ Chat type: %{type}"
 msgstr ""
 
 #, elixir-autogen, elixir-format
-msgid "👋 Hi! I'm Becerra. I'll help you follow feeds in your Telegram topics.\n\n📡 /subscribe — Follow a feed in the current topic\n📰 /list_feeds — List feeds followed in this forum\n📌 /attach — Route a feed into this topic\n🧵 /new_topic — Create a topic\n🔗 /bind — Connect an existing topic\n🛠️ /register — Connect this forum group\n👥 /groups — See your groups in DM\n📋 /rules — List routing rules\n🗑️ /unsubscribe — Stop following a feed\n🧹 /detach — Delete a routing rule\n🪪 /whoami — Show your Telegram ID and profile\n❌ /cancel — Exit the current prompt\n"
+msgid "👋 Hi! I'm Becerra. I'll help you follow feeds in your Telegram topics.\n\n📡 /subscribe — Follow a feed in the current topic\n📰 /list_feeds — List feeds followed in this forum\n🔗 /link_template — Edit link template for a feed\n📌 /attach — Route a feed into this topic\n🧵 /new_topic — Create a topic\n🔗 /bind — Connect an existing topic\n🛠️ /register — Connect this forum group\n👥 /groups — See your groups in DM\n📋 /rules — List routing rules\n🗑️ /unsubscribe — Stop following a feed\n🧹 /detach — Delete a routing rule\n🪪 /whoami — Show your Telegram ID and profile\n❌ /cancel — Exit the current prompt\n"
 msgstr ""
 
 #, elixir-autogen, elixir-format
@@ -244,7 +260,7 @@ msgid "📭 No feeds followed in this forum. Use /subscribe to add one."
 msgstr ""
 
 #, elixir-autogen, elixir-format
-msgid "📭 No feeds to attach yet. Send /subscribe to add one first."
+msgid "📭 No feeds yet. Send /subscribe to add one first."
 msgstr ""
 
 #, elixir-autogen, elixir-format
@@ -312,7 +328,15 @@ msgid "🔗 Webhooks — %{s} subscriptions · %{p} pending · %{f} failed"
 msgstr ""
 
 #, elixir-autogen, elixir-format
+msgid "🔗 What link template should I use for feed #%{id} in this forum?\nPut %{placeholder} where the article URL goes. For example:\nhttps://unwall.app/%{placeholder}\n\nSend clear for original links, or /cancel to keep the current setting.\n"
+msgstr ""
+
+#, elixir-autogen, elixir-format
 msgid "🔗 What should I call this topic?"
+msgstr ""
+
+#, elixir-autogen, elixir-format
+msgid "🔗 Which feed's links should I change? Reply with its number:"
 msgstr ""
 
 #, elixir-autogen, elixir-format

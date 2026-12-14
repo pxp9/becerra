@@ -22,15 +22,20 @@ defmodule Becerra.Feeds.Feed do
     |> cast(attrs, [:url, :source_type, :link_selector, :link_template])
     |> update_change(:url, &String.trim/1)
     |> update_change(:link_selector, &blank_to_nil/1)
-    |> update_change(:link_template, &blank_to_nil/1)
     |> validate_required([:url])
     |> validate_length(:url, max: 2_048, count: :bytes)
     |> validate_change(:url, &validate_url/2)
     |> validate_inclusion(:source_type, ~w(feed index))
     |> validate_length(:link_selector, max: 500)
+    |> validate_link_template()
+    |> unique_constraint(:url)
+  end
+
+  def validate_link_template(changeset) do
+    changeset
+    |> update_change(:link_template, &blank_to_nil/1)
     |> validate_length(:link_template, max: 2_048, count: :bytes)
     |> validate_change(:link_template, &validate_link_template/2)
-    |> unique_constraint(:url)
   end
 
   defp blank_to_nil(text) when is_binary(text) do
@@ -61,7 +66,11 @@ defmodule Becerra.Feeds.Feed do
            valid_substitution?(String.replace(template, @placeholder, "https://example.org")) do
       []
     else
-      _invalid -> [link_template: "must contain %{url} exactly once and be a valid HTTP(S) URL"]
+      _invalid ->
+        [
+          link_template:
+            {"must contain %{url} exactly once and be a valid HTTP(S) URL", [url: @placeholder]}
+        ]
     end
   end
 

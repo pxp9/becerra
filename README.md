@@ -21,6 +21,14 @@ you care about and send new posts to the topics where they belong.
 
 Run `/subscribe` inside a forum topic to route every entry from the feed there.
 Use `/list_feeds` in the forum to see which feeds it follows.
+
+To change article links for one forum, open **Dashboard → Forums → your forum →
+the feed → Edit link template**. Use `%{url}` exactly once, or leave the field
+blank for original links. In Telegram, send `/link_template` in the forum as
+an admin. Reply with the feed number the bot shows, then send a template such as
+`https://unwall.app/%{url}`. Reply `clear` instead to restore original links,
+or send `/cancel` to leave the setting unchanged. Only future Telegram deliveries change.
+
 Becerra automatically registers new topics created in a forum you've connected
 with `/register`. If an older topic isn't known yet, `/subscribe` still routes
 to it by thread ID; use `/bind` to give it a display name.

@@ -11,9 +11,16 @@ defmodule Becerra.Dispatch.DispatcherFeed do
     belongs_to :dispatcher, NotificationDispatcher
     belongs_to :feed, Feed
     field :initial_pending_at, :utc_datetime_usec
+    field :link_template, :string
     has_many :routing_rules, Becerra.Dispatch.RoutingRule
 
     timestamps(type: :utc_datetime)
+  end
+
+  def link_template_changeset(source, template) do
+    source
+    |> cast(%{link_template: template}, [:link_template])
+    |> Feed.validate_link_template()
   end
 
   def changeset(dispatcher_feed, attrs) do

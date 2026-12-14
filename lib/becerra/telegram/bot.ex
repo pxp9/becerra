@@ -22,6 +22,7 @@ defmodule Becerra.Telegram.Bot do
   command("new_topic", description: "Create a forum topic")
   command("subscribe", description: "Follow a feed")
   command("list_feeds", description: "List feeds followed in this forum")
+  command("link_template", description: "Edit link template for a feed in this forum")
   command("attach", description: "Route a feed to the current topic")
   command("route", description: "Add a routing rule")
   command("groups", description: "List your registered forums")

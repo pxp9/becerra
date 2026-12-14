@@ -62,12 +62,71 @@
           </div>
         <% end %>
         <div class="dashboard-row">
-          <dt class="ui-muted">Link template</dt>
-          <dd>
-            <%= if template = @feed_view.feed.link_template do %>
-              <code>{template}</code>
+          <dt id="link-template-label" class="ui-muted">Link template</dt>
+          <dd class="min-w-0 flex-1 basis-64">
+            <%= if @template_form do %>
+              <.form
+                for={@template_form}
+                id="link-template-form"
+                aria-labelledby="link-template-label"
+                phx-submit="update_link_template"
+                phx-mounted={JS.focus(to: "#feed-link-template")}
+                phx-remove={JS.focus(to: "#edit-link-template")}
+                class="grid gap-2"
+              >
+                <.input
+                  field={@template_form[:link_template]}
+                  id="feed-link-template"
+                  type="text"
+                  label="Telegram links for this forum"
+                  placeholder="https://unwall.app/%{url}"
+                  maxlength="2048"
+                  autocapitalize="none"
+                  autocorrect="off"
+                  spellcheck="false"
+                  aria-describedby="link-template-hint"
+                />
+                <p id="link-template-hint" class="ui-muted text-sm">
+                  Use <code>{"%{url}"}</code> once for the article URL.
+                  Leave blank to send the original link.
+                </p>
+                <div class="flex flex-wrap gap-2">
+                  <button
+                    id="save-link-template"
+                    type="submit"
+                    class="ui-button ui-button-primary"
+                    phx-disable-with="Saving…"
+                  >
+                    Save changes
+                  </button>
+                  <button
+                    id="cancel-link-template"
+                    type="button"
+                    class="ui-button ui-button-quiet"
+                    phx-click="cancel_link_template"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </.form>
             <% else %>
-              none — links are delivered as-is
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span id="link-template-value" class="min-w-0 [overflow-wrap:anywhere]">
+                  <%= if template = @feed_view.source.link_template do %>
+                    <code>{template}</code>
+                  <% else %>
+                    Original links
+                  <% end %>
+                </span>
+                <button
+                  id="edit-link-template"
+                  type="button"
+                  phx-click="edit_link_template"
+                  class="ui-button ui-button-quiet"
+                >
+                  <.icon name="hero-pencil-square" class="size-4" /> Edit link template
+                </button>
+              </div>
             <% end %>
           </dd>
         </div>

@@ -180,6 +180,7 @@ defmodule Becerra.Telegram.Commands do
 
       📡 /subscribe — Follow a feed in the current topic
       📰 /list_feeds — List feeds followed in this forum
+      🔗 /link_template — Edit link template for a feed
       📌 /attach — Route a feed into this topic
       🧵 /new_topic — Create a topic
       🔗 /bind — Connect an existing topic

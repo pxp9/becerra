@@ -8,7 +8,7 @@ defmodule Becerra.Telegram.ConversationFlow do
   alias Becerra.Telegram.{Commands, Conversation, Conversations}
   alias Ecto.Changeset
 
-  @guided ~w(subscribe unsubscribe attach detach route bind new_topic)
+  @guided ~w(subscribe unsubscribe link_template attach detach route bind new_topic)
   @max_id 9_223_372_036_854_775_807
 
   @doc """
@@ -80,8 +80,20 @@ defmodule Becerra.Telegram.ConversationFlow do
     end
   end
 
-  defp start(_client, %{"forum" => false}, command) when command in ["unsubscribe", "detach"],
-    do: {:reply, Commands.error_message(:forum_only)}
+  defp start(client, %{"forum" => true} = args, "link_template") do
+    case authorize(client, args) do
+      {:ok, dispatcher} ->
+        text = gettext("🔗 Which feed's links should I change? Reply with its number:")
+        source_prompt(args, dispatcher, :link_template_feed, text)
+
+      {:error, reason} ->
+        error_reply(reason)
+    end
+  end
+
+  defp start(_client, %{"forum" => false}, command)
+       when command in ["unsubscribe", "detach", "link_template"],
+       do: {:reply, Commands.error_message(:forum_only)}
 
   defp start(client, %{"forum" => true} = args, "detach") do
     case authorize(client, args) do
@@ -93,7 +105,10 @@ defmodule Becerra.Telegram.ConversationFlow do
   defp start(client, %{"forum" => true} = args, command) when command in ["attach", "route"] do
     with {:ok, dispatcher} <- authorize(client, args),
          {:ok, topic} <- bound_topic(dispatcher, args["thread_id"]) do
-      source_prompt(args, dispatcher, topic.name)
+      text =
+        gettext("📌 Which feed should go to %{topic}? Reply with its number:", topic: topic.name)
+
+      source_prompt(args, dispatcher, :attach_feed, text)
     else
       {:error, reason} -> error_reply(reason)
     end
@@ -129,17 +144,16 @@ defmodule Becerra.Telegram.ConversationFlow do
     end
   end
 
-  defp source_prompt(args, dispatcher, topic) do
+  defp source_prompt(args, dispatcher, step, text) do
     case Dispatch.list_sources(dispatcher, 20) do
       [] ->
-        {:reply, gettext("📭 No feeds to attach yet. Send /subscribe to add one first.")}
+        {:reply, gettext("📭 No feeds yet. Send /subscribe to add one first.")}
 
       sources ->
         feeds =
           Enum.map_join(sources, "\n", &"#{&1.feed_id}. #{Commands.feed_label(&1.feed.url)}")
 
-        text = gettext("📌 Which feed should go to %{topic}? Reply with its number:", topic: topic)
-        prompt(args, :attach_feed, %{}, text <> "\n\n" <> feeds)
+        prompt(args, step, %{}, text <> "\n\n" <> feeds)
     end
   end
 
@@ -195,16 +209,12 @@ defmodule Becerra.Telegram.ConversationFlow do
     apply_command(client, args, command, args["argument"], retry)
   end
 
-  defp advance(_client, args, %Conversation{step: :attach_feed}) do
+  defp advance(_client, args, %Conversation{step: step})
+       when step in [:attach_feed, :link_template_feed] do
     with {id, ""} when id > 0 and id <= @max_id <- Integer.parse(args["argument"]),
          dispatcher when not is_nil(dispatcher) <- Dispatch.get_dispatcher(args["chat_id"]),
          source when not is_nil(source) <- Dispatch.get_source(dispatcher, id) do
-      text =
-        gettext(
-          "🔎 What should the entry title contain? Send a word or phrase, or * for every entry."
-        )
-
-      prompt(args, :attach_filter, %{"feed_id" => id}, text)
+      selected_feed(args, step, id)
     else
       _invalid ->
         {:prompt,
@@ -215,6 +225,63 @@ defmodule Becerra.Telegram.ConversationFlow do
   defp advance(client, args, %Conversation{step: :attach_filter, data: %{"feed_id" => id}}) do
     retry = gettext("🔎 Try a word or phrase up to 255 characters, or send * for every entry.")
     apply_command(client, args, "route", "#{id} #{args["argument"]}", retry)
+  end
+
+  defp advance(client, args, %Conversation{step: :link_template_value, data: %{"feed_id" => id}}) do
+    template = if String.downcase(args["argument"]) == "clear", do: nil, else: args["argument"]
+
+    with {:ok, dispatcher} <- authorize(client, args),
+         {:ok, source} <- Dispatch.update_link_template(dispatcher, id, template) do
+      :ok = Conversations.clear(args)
+
+      if source.link_template do
+        {:reply, gettext("✅ Link template saved for feed #%{id} in this forum.", id: id)}
+      else
+        {:reply, gettext("✅ Feed #%{id} will send original links in this forum.", id: id)}
+      end
+    else
+      {:error, %Changeset{}} ->
+        {:prompt,
+         gettext("Try an HTTP(S) URL with %{placeholder} exactly once, or send clear or /cancel.",
+           placeholder: "%{url}"
+         )}
+
+      {:error, :not_found} ->
+        :ok = Conversations.clear(args)
+
+        {:reply,
+         gettext("This forum no longer follows that feed. Send /link_template to pick another.")}
+
+      {:error, reason} ->
+        :ok = Conversations.clear(args)
+        error_reply(reason)
+    end
+  end
+
+  defp selected_feed(args, :link_template_feed, id) do
+    text =
+      gettext(
+        """
+        🔗 What link template should I use for feed #%{id} in this forum?
+        Put %{placeholder} where the article URL goes. For example:
+        https://unwall.app/%{placeholder}
+
+        Send clear for original links, or /cancel to keep the current setting.
+        """,
+        id: id,
+        placeholder: "%{url}"
+      )
+
+    prompt(args, :link_template_value, %{"feed_id" => id}, text)
+  end
+
+  defp selected_feed(args, :attach_feed, id) do
+    text =
+      gettext(
+        "🔎 What should the entry title contain? Send a word or phrase, or * for every entry."
+      )
+
+    prompt(args, :attach_filter, %{"feed_id" => id}, text)
   end
 
   defp apply_command(client, args, command, argument, retry) do

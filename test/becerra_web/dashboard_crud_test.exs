@@ -199,6 +199,48 @@ defmodule BecerraWeb.DashboardCrudTest do
     assert Repo.aggregate(RoutingRule, :count) == 0
   end
 
+  test "edit, validate, cancel and clear a forum's link template", ctx do
+    url = "https://example.org/news.rss"
+    original = "https://reader.example/%{url}"
+    {:ok, forum, _html} = live(signed_in_conn(ctx.user), forum_path(ctx.dispatcher))
+
+    forum
+    |> form("#add-feed-form", %{"url" => url, "link_template" => original})
+    |> render_submit()
+
+    feed = Repo.get_by!(Feed, url: url)
+    assert is_nil(feed.link_template)
+    {:ok, view, _html} = live(signed_in_conn(ctx.user), feed_path(ctx.dispatcher, feed.id))
+    assert has_element?(view, "#link-template-value", original)
+
+    view |> element("#edit-link-template") |> render_click()
+    assert has_element?(view, "#feed-link-template[value='#{original}']")
+    submit_template(view, "https://unwall.app/")
+    assert has_element?(view, "#feed-link-template-errors", "%{url}")
+    assert Dispatch.get_source(ctx.dispatcher, feed.id).link_template == original
+
+    view |> element("#cancel-link-template") |> render_click()
+    refute has_element?(view, "#link-template-form")
+    view |> element("#edit-link-template") |> render_click()
+    assert has_element?(view, "#feed-link-template[value='#{original}']")
+
+    template = "https://unwall.app/%{url}"
+    submit_template(view, "  #{template}  ")
+    assert has_element?(view, "#link-template-value", template)
+    assert Dispatch.get_source(ctx.dispatcher, feed.id).link_template == template
+
+    view |> element("#edit-link-template") |> render_click()
+    submit_template(view, "")
+    refute has_element?(view, "#link-template-value code")
+    assert is_nil(Dispatch.get_source(ctx.dispatcher, feed.id).link_template)
+  end
+
+  defp submit_template(view, value) do
+    view
+    |> form("#link-template-form", %{"source" => %{"link_template" => value}})
+    |> render_submit()
+  end
+
   test "a second account never sees someone else's dispatcher", ctx do
     {:ok, :authorized} = Authorization.authorize(999, 43)
 
@@ -222,6 +264,13 @@ defmodule BecerraWeb.DashboardCrudTest do
 
     {:ok, view, _html} = live(signed_in_conn(outsider), feed_path(ctx.dispatcher, feed.id))
     assert has_element?(view, "#feed-not-found")
+    refute has_element?(view, "#edit-link-template")
+
+    render_submit(view, "update_link_template", %{
+      "source" => %{"link_template" => "https://reader.example/%{url}"}
+    })
+
+    assert is_nil(Dispatch.get_source(ctx.dispatcher, feed.id).link_template)
   end
 
   test "the instance owner sees every dispatcher", ctx do

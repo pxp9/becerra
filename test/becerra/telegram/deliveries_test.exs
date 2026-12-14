@@ -55,6 +55,34 @@ defmodule Becerra.Telegram.DeliveriesTest do
     assert :ok = Telegram.verify!()
   end
 
+  test "an edit applies at delivery time only in the forum that made it", ctx do
+    {:ok, other} = Dispatch.register_dispatcher(%{owner_telegram_id: 43, forum_chat_id: -1002})
+    {:ok, _source} = Dispatch.follow_feed(other, ctx.entry.feed_id)
+    first = event!(ctx.entry, Dispatch.get_topic(ctx.dispatcher, nil))
+    second = event!(ctx.entry, Dispatch.get_topic(other, nil))
+
+    assert {:ok, _source} =
+             Dispatch.update_link_template(
+               ctx.dispatcher,
+               ctx.entry.feed_id,
+               "https://unwall.app/%{url}"
+             )
+
+    Telegram.expect(:send_message, fn %{chat_id: -1001, text: text} ->
+      assert text =~ "https://unwall.app/https://example.org/releases/1"
+      %{message_id: 101}
+    end)
+
+    Telegram.expect(:send_message, fn %{chat_id: -1002, text: text} ->
+      assert text == "Release 1\n\nhttps://example.org/releases/1\n\n03-01-2026"
+      %{message_id: 102}
+    end)
+
+    assert :ok = Deliveries.deliver(first.id, ctx.client)
+    assert :ok = Deliveries.deliver(second.id, ctx.client)
+    assert :ok = Telegram.verify!()
+  end
+
   test "a feed link template rewrites the delivered URL but never the stored entry", ctx do
     {:ok, feed} =
       Feeds.create_feed(%{

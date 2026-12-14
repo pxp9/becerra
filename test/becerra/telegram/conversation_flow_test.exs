@@ -90,6 +90,62 @@ defmodule Becerra.Telegram.ConversationFlowTest do
     assert [%{name: "General"}] = Dispatch.route_topics(source, "A different entry")
   end
 
+  test "link_template guides feed selection, retries invalid input and saves or clears", ctx do
+    {:ok, feed} = Feeds.create_feed(%{url: "https://example.org/news.rss?key=fixture-key"})
+    {:ok, _source} = Dispatch.enable_feed(ctx.dispatcher, feed)
+    template = "https://unwall.app/%{url}"
+
+    expect_reply("Which feed", fn text ->
+      assert text =~ "#{feed.id}. https://example.org/news.rss"
+      refute text =~ "fixture-key"
+    end)
+
+    run_update(ctx.client, forum_update(220, :link_template))
+    expect_reply("couldn't find that feed")
+    run_update(ctx.client, forum_update(221, "0"))
+    expect_reply(template)
+    run_update(ctx.client, forum_update(222, to_string(feed.id)))
+    expect_reply("exactly once")
+    run_update(ctx.client, forum_update(223, "https://unwall.app/"))
+    assert is_nil(Dispatch.get_source(ctx.dispatcher, feed.id).link_template)
+
+    expect_reply("Link template saved")
+    run_update(ctx.client, forum_update(224, template))
+    assert Dispatch.get_source(ctx.dispatcher, feed.id).link_template == template
+    assert Repo.aggregate(Conversation, :count) == 0
+
+    expect_reply("Which feed")
+    run_update(ctx.client, forum_update(225, :link_template))
+    expect_reply("Send clear")
+    run_update(ctx.client, forum_update(226, to_string(feed.id)))
+    expect_reply("original links")
+    run_update(ctx.client, forum_update(227, "clear"))
+    assert is_nil(Dispatch.get_source(ctx.dispatcher, feed.id).link_template)
+    assert Repo.aggregate(Conversation, :count) == 0
+  end
+
+  test "link_template needs a forum with feeds and checks admin rights again before saving",
+       ctx do
+    expect_reply("inside the forum")
+    run_update(ctx.client, private_update(230, :link_template))
+    expect_reply("No feeds")
+    run_update(ctx.client, forum_update(231, :link_template))
+    assert Repo.aggregate(Conversation, :count) == 0
+
+    {:ok, feed} = Feeds.create_feed(%{url: "https://example.org/news.rss"})
+    {:ok, _source} = Dispatch.enable_feed(ctx.dispatcher, feed)
+    expect_reply("Which feed")
+    run_update(ctx.client, forum_update(232, :link_template))
+    expect_reply("What link template")
+    run_update(ctx.client, forum_update(233, to_string(feed.id)))
+
+    Telegram.stub(:get_chat_member, %{status: "member"})
+    expect_reply("Only Telegram group administrators")
+    run_update(ctx.client, forum_update(234, "https://unwall.app/%{url}"))
+    assert is_nil(Dispatch.get_source(ctx.dispatcher, feed.id).link_template)
+    assert Repo.aggregate(Conversation, :count) == 0
+  end
+
   test "bind and new_topic each ask for a name before changing Telegram state", ctx do
     expect_reply("What should I call this topic?")
     run_update(ctx.client, forum_update(250, :bind, 42, 13))

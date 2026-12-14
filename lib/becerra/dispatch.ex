@@ -11,6 +11,7 @@ defmodule Becerra.Dispatch do
     TopicEvent
   }
 
+  alias Becerra.Feeds
   alias Becerra.Feeds.{Feed, PollFeed}
   alias Becerra.Repo
   alias Becerra.Telegram.DeliverTopicEvent
@@ -116,9 +117,22 @@ defmodule Becerra.Dispatch do
     end
   end
 
-  def enable_feed(%NotificationDispatcher{id: dispatcher_id}, %Feed{id: feed_id}) do
+  def follow_feed_url(%NotificationDispatcher{} = dispatcher, attrs) do
+    {template, feed_attrs} = Map.pop(attrs, "link_template")
+
     Repo.transact(fn ->
-      with {:ok, source} <- insert_enabled_source(dispatcher_id, feed_id),
+      with {:ok, feed} <- Feeds.get_or_create_feed(feed_attrs["url"], feed_attrs) do
+        enable_feed(dispatcher, feed, template)
+      end
+    end)
+  end
+
+  def enable_feed(dispatcher, %Feed{} = feed),
+    do: enable_feed(dispatcher, feed, feed.link_template)
+
+  defp enable_feed(%NotificationDispatcher{id: dispatcher_id}, %Feed{id: feed_id}, template) do
+    Repo.transact(fn ->
+      with {:ok, source} <- insert_enabled_source(dispatcher_id, feed_id, template),
            {:ok, _job} <- PollFeed.enqueue_now(feed_id) do
         {:ok, source}
       end
@@ -173,11 +187,25 @@ defmodule Becerra.Dispatch do
     |> Repo.exists?()
   end
 
-  defp insert_enabled_source(dispatcher_id, feed_id) do
+  defp insert_enabled_source(dispatcher_id, feed_id, template) do
     %DispatcherFeed{}
     |> DispatcherFeed.changeset(%{dispatcher_id: dispatcher_id, feed_id: feed_id})
+    |> DispatcherFeed.link_template_changeset(template)
     |> Changeset.put_change(:initial_pending_at, DateTime.utc_now(:microsecond))
     |> Repo.insert()
+  end
+
+  @doc "Updates Telegram links for this forum only, without changing the shared feed."
+  def update_link_template(dispatcher, feed_id, template) do
+    case get_source(dispatcher, feed_id) do
+      nil ->
+        {:error, :not_found}
+
+      source ->
+        source
+        |> DispatcherFeed.link_template_changeset(template)
+        |> Repo.update(stale_error_field: :link_template)
+    end
   end
 
   @doc "Stops polling a feed for this dispatcher; its routing rules cascade away."

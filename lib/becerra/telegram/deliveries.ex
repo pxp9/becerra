@@ -5,8 +5,8 @@ defmodule Becerra.Telegram.Deliveries do
 
   import Ecto.Query
 
+  alias Becerra.Dispatch
   alias Becerra.Dispatch.{DispatcherFeed, TopicEvent}
-  alias Becerra.Feeds.{Entry, Feed}
   alias Becerra.Repo
   alias Becerra.Telegram.{Bot, Delivery}
   alias ExGram.Model.Message
@@ -54,7 +54,7 @@ defmodule Becerra.Telegram.Deliveries do
   def deliver(event_id, client) do
     with %TopicEvent{} = event <- Repo.get(TopicEvent, event_id),
          %Delivery{id: delivery_id} <- claim(event_id) do
-      event = Repo.preload(event, entry: :feed, topic: :dispatcher)
+      event = Repo.preload(event, [:entry, topic: :dispatcher])
       finish(delivery_id, send_message(event, client))
     else
       nil -> :ok
@@ -87,7 +87,7 @@ defmodule Becerra.Telegram.Deliveries do
     title =
       if title == "", do: gettext("Untitled feed entry"), else: String.byte_slice(title, 0, 1_024)
 
-    url = entry.url && String.byte_slice(delivery_url(entry), 0, 2_048)
+    url = entry.url && String.byte_slice(delivery_url(entry, topic.dispatcher), 0, 2_048)
     date = entry.published_at && Calendar.strftime(entry.published_at, "%d-%m-%Y")
     text = Enum.join(Enum.reject([title, url, date], &is_nil/1), "\n\n")
 
@@ -97,14 +97,16 @@ defmodule Becerra.Telegram.Deliveries do
     ExGram.send_message(topic.dispatcher.forum_chat_id, text, opts)
   end
 
-  # Rewrites the delivered URL through the feed's reader proxy template when
-  # configured; stored entries and webhooks/MCP keep the canonical URL.
-  defp delivery_url(%Entry{url: url, feed: %Feed{link_template: template}})
-       when is_binary(template) do
-    String.replace(template, "%{url}", url)
-  end
+  # Only Telegram delivery uses the forum's template. Entries and webhooks keep the original URL.
+  defp delivery_url(entry, dispatcher) do
+    case Dispatch.get_source(dispatcher, entry.feed_id) do
+      %DispatcherFeed{link_template: template} when is_binary(template) ->
+        String.replace(template, "%{url}", entry.url)
 
-  defp delivery_url(%Entry{url: url}), do: url
+      _no_template ->
+        entry.url
+    end
+  end
 
   defp finish(id, {:ok, %Message{message_id: message_id}})
        when is_integer(message_id) and message_id > 0 do

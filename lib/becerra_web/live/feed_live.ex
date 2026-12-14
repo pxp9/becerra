@@ -18,7 +18,7 @@ defmodule BecerraWeb.FeedLive do
       {:ok,
        assign(socket,
          feed_view: feed_view,
-         feed_form: to_form(%{}),
+         template_form: nil,
          rule_form: to_form(%{})
        )}
     else
@@ -41,6 +41,35 @@ defmodule BecerraWeb.FeedLive do
   end
 
   @impl true
+  def handle_event("edit_link_template", _params, socket) do
+    with_feed(socket, fn feed_view ->
+      form = to_form(Ecto.Changeset.change(feed_view.source), as: :source)
+      {:noreply, assign(socket, template_form: form)}
+    end)
+  end
+
+  def handle_event("cancel_link_template", _params, socket) do
+    {:noreply, assign(socket, template_form: nil)}
+  end
+
+  def handle_event("update_link_template", %{"source" => %{"link_template" => template}}, socket) do
+    with_feed(socket, fn feed_view ->
+      case Dispatch.update_link_template(feed_view.dispatcher, feed_view.feed.id, template) do
+        {:ok, source} ->
+          {:noreply,
+           socket
+           |> assign(template_form: nil, feed_view: %{feed_view | source: source})
+           |> put_flash(:info, "Link template saved for this forum.")}
+
+        {:error, %Ecto.Changeset{} = changeset} ->
+          {:noreply, assign(socket, template_form: to_form(changeset, as: :source))}
+
+        {:error, :not_found} ->
+          {:noreply, assign(socket, feed_view: nil, template_form: nil)}
+      end
+    end)
+  end
+
   def handle_event("create_rule", params, socket) do
     with_feed(socket, fn feed_view ->
       case Dispatch.create_rule(feed_view.source, rule_attrs(params)) do

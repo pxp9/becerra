@@ -16,6 +16,8 @@ defmodule Becerra.Telegram.Conversation do
         :new_topic_name,
         :attach_feed,
         :attach_filter,
+        :link_template_feed,
+        :link_template_value,
         :unsubscribe_feed,
         :detach_rule
       ]
